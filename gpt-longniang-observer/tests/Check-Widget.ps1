@@ -26,6 +26,58 @@ function Assert-VisibleSprite($Image, [string]$Label) {
     throw "Empty or fully transparent sprite for $Label"
 }
 
+function Test-LowQuotaRules {
+    # Snapshot age is in milliseconds, reset timestamps in seconds.
+    $now = 1000000L
+    $row = @{ remaining = 10; resetsAt = 1001 }
+    $sample = @{ ok = $true; queryOk = $true; observedAt = $now; windows = @($row) }
+    foreach ($left in 10, 0, 10.01) {
+        $row.remaining = $left
+        if ((Test-ObserverLowQuota $sample $now) -ne ($left -le 10)) {
+            throw "Wrong low-quota result for $left percent remaining."
+        }
+    }
+    $second = @{ remaining = 0; resetsAt = 1000 }
+    $sample.windows = @($row, $second)
+    if (Test-ObserverLowQuota $sample $now) { throw 'A reset window must be ignored.' }
+    $second.resetsAt = 1001
+    if (!(Test-ObserverLowQuota $sample $now)) { throw 'A low second window must trigger the portrait.' }
+    $sample.queryOk = $false
+    if (Test-ObserverLowQuota $sample $now) { throw 'A failed refresh must not trigger the portrait.' }
+    $sample.queryOk = $true
+    $sample.observedAt = $now - 180001L
+    if (Test-ObserverLowQuota $sample $now) { throw 'A stale snapshot must not trigger the portrait.' }
+}
+
+function Test-LowQuotaPortrait {
+    $id = $script:characterId
+    $original = $script:ui.Girl.Source
+    $previous = $script:status
+    $row = @{ remaining = 10 }
+    try {
+        $script:status = @{ ok = $true; queryOk = $true; windows = @($row)
+                            observedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+        Tick-ObserverFace
+        $image = $script:ui.Girl.Source
+        $box = $script:lowQuotaArt.$id.box
+        if ($script:obsFrame -ne -10 -or $script:obsFace -ne 'dazed' -or
+            $image -isnot [Windows.Media.Imaging.CroppedBitmap] -or
+            $image.SourceRect -ne [Windows.Int32Rect]::new($box[0], $box[1], $box[2], $box[3])) {
+            throw "Wrong low-quota portrait for $id"
+        }
+        Assert-VisibleSprite $image "$id low quota"
+        Stop-SpriteBlend
+        $row.remaining = 11
+        Tick-ObserverFace
+        if ($script:obsFrame -ne -1 -or $script:characterId -ne $id -or $script:ui.Girl.Source -ne $original) {
+            throw "Quota recovery did not restore the original portrait for $id"
+        }
+    } finally {
+        $script:status = $previous
+        Stop-SpriteBlend
+    }
+}
+
 function Assert-SpriteRegistration([string]$Id, [int]$Count) {
     $expected = @(-1, -5, -6, -7, -8, -9) + (0..($Count - 1))
     if ($Id -eq 'white-main') { $expected += @(-2, -3, -4) }
@@ -188,7 +240,13 @@ try {
         throw 'Expected two hidden WPF windows and the character control.'
     }
     $null = [Windows.Markup.XamlReader]::Parse($script:limitXaml)
-    $outfits = @(Get-WidgetCharacters $script:appDir $script:dataDir | Where-Object { $_.id -like 'white-*' })
+    Test-LowQuotaRules
+    $builtins = @(Get-WidgetCharacters $script:appDir $script:dataDir | Where-Object { $_.kind -eq 'built-in' })
+    $outfits = @($builtins | Where-Object { $_.id -like 'white-*' })
+    if ($builtins.Count -ne 13 -or $builtins.id -notcontains 'gpt-dragon' -or
+        (Compare-Object $builtins.id @($script:lowQuotaArt.PSObject.Properties.Name))) {
+        throw 'Expected a low-quota portrait for each of the 13 built-in characters.'
+    }
     $layoutIds = @($script:obsLayouts.PSObject.Properties.Name)
     if ($outfits.Count -ne 12 -or $layoutIds.Count -ne 12 -or
         $outfits.id -notcontains 'white-main' -or $outfits.id -notcontains 'white-tassel' -or
@@ -201,7 +259,7 @@ try {
     $script:obsMotion = $true
     $script:widgetMusic = @{ Enabled = $false }
     $atlasFrames = $actions = $bonus = $defenseFrames = 0
-    foreach ($outfit in $outfits) {
+    foreach ($outfit in $builtins) {
         Reset-ObserverFace
         $id = $script:characterId = $outfit.id
         $script:bitmap = Read-WidgetCharacterImage $outfit.path
@@ -212,6 +270,8 @@ try {
         if ($script:obsSkin -ne $id -or $script:ui.Girl.Source -ne $script:bitmap) {
             throw "Wrong idle image for $id"
         }
+        Test-LowQuotaPortrait
+        if ($id -eq 'gpt-dragon') { continue }
         $boxes = $script:obsLayouts.$id
         if ($boxes.Count -notin 4, 6) { throw "Unexpected atlas layout for $id" }
         Assert-SpriteRegistration $id $boxes.Count
@@ -282,7 +342,7 @@ try {
     if ($atlasFrames -ne 62 -or $actions -ne 36 -or $bonus -ne 3 -or $defenseFrames -ne 24) {
         throw 'Incomplete sprite coverage.'
     }
-    Write-Output "WPF OK: 2 hidden windows, 12 outfits, $atlasFrames atlas frames, $actions action poses, $bonus bonus frames, $defenseFrames defense frames, tassel idle/yawn, tap/retort/retreat/release timing."
+    Write-Output "WPF OK: 2 hidden windows, 12 outfits, $atlasFrames atlas frames, $actions action poses, $bonus bonus frames, $defenseFrames defense frames, 13 low-quota portraits and recovery, tassel idle/yawn, tap/retort/retreat/release timing."
 } finally {
     if ($script:obsPokeTimer) { $script:obsPokeTimer.Stop() }
     if ($script:spring.Cleanup) { $script:spring.Cleanup.Stop() }

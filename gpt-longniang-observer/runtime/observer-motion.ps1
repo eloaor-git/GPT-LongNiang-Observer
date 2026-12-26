@@ -57,7 +57,7 @@ function Remember-ObserverSprite($image,[string]$id,[int]$slot){
   }
 }
 function New-SpriteTransform([string]$id,[int]$slot,$springGroup){
-  $reg=$script:registration.$id.([string]$slot)
+  $reg=if($slot -eq -10){$script:lowQuotaArt.$id.align}else{$script:registration.$id.([string]$slot)}
   $group=[Windows.Media.TransformGroup]::new()
   if($reg){
     $unit=$script:ui.Girl.Width/208.0
@@ -214,6 +214,10 @@ function Set-ObserverMotion([string]$State){
     Start-BodySpring $delay $from @(@(.2,1.05,.90,-2,0),@(.48,.957,1.055,2.2,-5),@(.72,1.017,.974,-.7,0),@(1,1,1,0,0)) $unit
   }else{
     switch($pose){
+      'dazed'{
+        $handoff=88;$delay=465
+        Start-BodySpring $delay $from @(@(.24,.994,1.008,.25,-1.4),@(.56,1.028,.947,1.8,0),@(.82,.999,.994,.85,0),@(1,1.008,.981,1.1,0)) $unit
+      }
       'cover'{
         if($wasPeek){
           $handoff=106
@@ -275,6 +279,11 @@ function Set-ObserverMotion([string]$State){
     return
   }
   switch($pose){
+    'dazed'{
+      # A small, slow nod keeps the indicator readable and out of the way.
+      Start-ObserverTrack $mix.LoopTilt $angle 5300 @(@(0,0),@(.43,1.15),@(.76,-.28),@(1,0)) $true $delay
+      Start-ObserverTrack $mix.LoopScale $sy 5300 @(@(0,1),@(.48,.988),@(.84,1.004),@(1,1)) $true $delay
+    }
     'idle'{
       Start-ObserverTrack $mix.LoopDrift $dy 3800 @(@(0,0),@(.46,(-2.0*$unit)),@(1,0)) $true $delay
       Start-ObserverTrack $mix.LoopScale $sy 3800 @(@(0,1),@(.46,1.013),@(1,1)) $true $delay

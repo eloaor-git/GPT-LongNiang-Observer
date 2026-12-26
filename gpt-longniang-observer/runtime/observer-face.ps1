@@ -2,6 +2,38 @@
 # the original atlas, before WPF applies DPI, mirroring and pose transforms.
 $script:obsLayouts=([IO.File]::ReadAllText((Join-Path $script:appDir 'assets\white-layouts.json'),[Text.Encoding]::UTF8)|ConvertFrom-Json)
 $script:obsPools=@{};$script:obsLast=@{}
+$script:lowQuotaArt=[IO.File]::ReadAllText((Join-Path $script:appDir 'assets\low-quota.json'),[Text.Encoding]::UTF8) | ConvertFrom-Json
+# Match the red warning in the details window, using the existing snapshot.
+function Test-ObserverLowQuota($Status,[long]$NowMs){
+  if(!$Status -or $Status.ok -ne $true -or $Status.queryOk -ne $true -or $Status.error){return $false}
+  $at=$Status.observedAt
+  if($at -isnot [long] -and $at -isnot [int] -and $at -isnot [double]){return $false}
+  if(!($at -gt 0 -and $at -le $NowMs -and ($NowMs - $at) -le 180000L)){return $false}
+  foreach($row in $Status.windows){
+    if(!$row){continue}
+    $left=$row.remaining
+    if($left -isnot [int] -and $left -isnot [long] -and $left -isnot [double] -and $left -isnot [decimal]){continue}
+    if(!($left -ge 0 -and $left -le 10)){continue}
+    $reset=$row.resetsAt
+    if($null -ne $reset){
+      if($reset -isnot [int] -and $reset -isnot [long] -and $reset -isnot [double]){continue}
+      if(!([double]$reset -gt ($NowMs/1000.0))){continue}
+    }
+    return $true
+  }
+  return $false
+}
+function Get-LowQuotaSprite([string]$Id){
+  $entry=$script:lowQuotaArt.$Id
+  if(!$entry -or $entry.sheet -notin 2,3 -or $entry.box.Count -ne 4){throw 'Missing low-quota frame'}
+  $path=Join-Path $script:appDir ('assets\low-quota-'+$entry.sheet+'.png')
+  $sheet=Read-WidgetCharacterImage $path
+  $box=$entry.box
+  $rect=[Windows.Int32Rect]::new($box[0],$box[1],$box[2],$box[3])
+  $frame=[Windows.Media.Imaging.CroppedBitmap]::new($sheet,$rect)
+  $frame.Freeze()
+  return $frame
+}
 function Get-ObserverDraw([string]$Pool,[object[]]$Items){
   if(!$Items.Count){return $null}
   if(!$script:obsPools.ContainsKey($Pool) -or !$script:obsPools[$Pool].Count){
@@ -25,6 +57,7 @@ function Reset-ObserverFace{
 }
 Reset-ObserverFace
 function Get-ObserverSprite([int]$Slot){
+  if($Slot -eq -10){return Get-LowQuotaSprite $script:obsSkin}
   if($Slot -in -8,-9){return Get-DragonSprite $Slot}
   # Each costume owns its own three action images. Never borrow another skin.
   if($Slot -le -5){
@@ -50,14 +83,19 @@ function Get-ObserverSprite([int]$Slot){
 function Set-ObserverFace([string]$Name){
   if($script:widgetMusic.Enabled){return}
   $id=$script:characterId
-  if(!$script:obsLayouts.$id){$script:obsFace='';$script:obsFrame=-1;return}
+  if(!$script:obsLayouts.$id){
+    # Classic has a low-quota portrait but no wardrobe animation atlas.
+    if(!$script:lowQuotaArt.$id){$script:obsFace='';$script:obsFrame=-1;return}
+    if($Name -ne 'dazed'){$Name='idle'}
+  }
   if($script:obsSkin-ne $id -or !$script:obsFaces){
     $script:obsSkin=$id;$script:obsAtlas=$null;$script:obsThinkFrame=$null
     $script:obsFaces=@{'-1'=@{image=$script:bitmap;alpha=$script:alphaBitmap;stride=$script:alphaStride;pixels=$script:alphaPixels}}
   }
   $ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $slot=-1
-  if($Name -eq 'cover'){$slot=-8}
+  if($Name -eq 'dazed'){$slot=-10;$script:obsThinkFrame=$null}
+  elseif($Name -eq 'cover'){$slot=-8}
   elseif($Name -eq 'peek'){$slot=-9}
   elseif($Name-eq 'eat'){
     if($null-eq $script:obsThinkFrame -or $ms-ge $script:obsThinkUntil -or $script:obsSeenTurn-ne $script:obsBusyStart){
@@ -127,7 +165,9 @@ function Tick-ObserverFace{
   if($script:spring.ReleasingUntil -gt $ms -and $script:obsMotion -and $script:obsPokeUntil -le $ms -and $script:window.IsVisible -and ($script:collapsed -or $script:bubbleMode -ne 'completion')){return}
   $busy=@($script:obsData.recent|Where-Object {$_.start -and !$_.end -and $ms-[Math]::Max([long]$_.at,[long]$_.start)-ge 0 -and $ms-[Math]::Max([long]$_.at,[long]$_.start)-lt 75000})
   $script:obsBusyStart=if($busy.Count){($busy|Measure-Object start -Maximum).Maximum}else{0}
-  $face=if($script:obsPokeUntil-gt $ms){'poke'}elseif(!$script:collapsed -and $script:bubbleMode-eq 'completion'){'done'}elseif($busy.Count){'eat'}else{'idle'}
+  $face=if($script:obsPokeUntil-gt $ms){'poke'}elseif(!$script:collapsed -and $script:bubbleMode-eq 'completion'){'done'}elseif(
+    $script:lowQuotaArt.($script:characterId) -and (Test-ObserverLowQuota $script:status $ms)
+  ){'dazed'}elseif($busy.Count){'eat'}else{'idle'}
   Set-ObserverFace $face;Set-ObserverMotion $face
 }
 function Invoke-ObserverPoke{
