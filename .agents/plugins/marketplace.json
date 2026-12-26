@@ -1,0 +1,20 @@
+{
+  "name": "gpt-longniang-local",
+  "interface": {
+    "displayName": "白龙观察窗"
+  },
+  "plugins": [
+    {
+      "name": "gpt-longniang-observer",
+      "source": {
+        "source": "local",
+        "path": "./gpt-longniang-observer"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

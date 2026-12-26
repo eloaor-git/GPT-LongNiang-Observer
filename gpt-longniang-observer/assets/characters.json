@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "gpt-dragon",
+      "name": "龙娘1",
+      "file": "gpt-dragon-niang-bust.png"
+    },
+    {
+      "id": "white-main",
+      "name": "01 银结白龙",
+      "file": "white-main.png"
+    },
+    {
+      "id": "white-cloud",
+      "name": "02 云朵披肩",
+      "file": "white-cloud.png"
+    },
+    {
+      "id": "white-moon",
+      "name": "03 月泉祭司",
+      "file": "white-moon.png"
+    },
+    {
+      "id": "white-deer",
+      "name": "04 金枝白鹿",
+      "file": "white-deer.png"
+    },
+    {
+      "id": "white-star",
+      "name": "05 午夜观星",
+      "file": "white-star.png"
+    },
+    {
+      "id": "white-berry",
+      "name": "06 草莓冬日",
+      "file": "white-berry.png"
+    },
+    {
+      "id": "white-snow",
+      "name": "07 初雪饺子",
+      "file": "white-snow.png"
+    },
+    {
+      "id": "white-lilac",
+      "name": "08 紫芋卫衣",
+      "file": "white-lilac.png"
+    },
+    {
+      "id": "white-crescent",
+      "name": "09 弦月黑衫",
+      "file": "white-crescent.png"
+    },
+    {
+      "id": "white-magpie",
+      "name": "10 双鹊衔心",
+      "file": "white-magpie.png"
+    },
+    {
+      "id": "white-holly",
+      "name": "11 冬青铃铛",
+      "file": "white-holly.png"
+    }
+  ]
+}

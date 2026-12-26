@@ -1,0 +1,26 @@
+{
+  "name": "gpt-longniang-observer",
+  "version": "1.5.0",
+  "private": true,
+  "type": "module",
+  "description": "白龙观察窗 · Codex 订阅额度、会话 Token 与每日趋势，支持换装和贴边。",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "test:windows": "powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests/Check-Widget.ps1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "author": "eloaor-git",
+  "contributors": [
+    "T7moris",
+    "GPT-Niang contributors"
+  ],
+  "homepage": "https://github.com/eloaor-git/GPT-LongNiang-Observer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eloaor-git/GPT-LongNiang-Observer.git",
+    "directory": "gpt-longniang-observer"
+  }
+}
