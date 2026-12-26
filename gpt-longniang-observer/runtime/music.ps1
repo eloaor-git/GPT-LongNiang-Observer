@@ -38,6 +38,8 @@ function Set-WidgetMusicEnabled([bool]$Enabled) {
   if(!$script:window.IsVisible){throw '请先显示挂件再开启音乐律动。'}
   try{
     Hide-Quota
+    Stop-SpriteBlend
+    $script:spring.Release=$false;$script:spring.ReleasingUntil=0L
     Initialize-WidgetMusicTypes
     $colors=[Windows.Media.Color[]]@(Get-WidgetColorPalette 'rainbow'|ForEach-Object{[Windows.Media.ColorConverter]::ConvertFromString($_)})
     $move=[Delegate]::CreateDelegate([Action[int,int]],$script:hostFollower,'SetTemporaryOffset')

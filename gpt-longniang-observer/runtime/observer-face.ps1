@@ -25,6 +25,7 @@ function Reset-ObserverFace{
 }
 Reset-ObserverFace
 function Get-ObserverSprite([int]$Slot){
+  if($Slot -in -8,-9){return Get-DragonSprite $Slot}
   # Each costume owns its own three action images. Never borrow another skin.
   if($Slot -le -5){
     $name=switch($Slot){-5{'tea'} -6{'guard'} -7{'prize'} default{throw 'Invalid action frame'}}
@@ -56,7 +57,9 @@ function Set-ObserverFace([string]$Name){
   }
   $ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $slot=-1
-  if($Name-eq 'eat'){
+  if($Name -eq 'cover'){$slot=-8}
+  elseif($Name -eq 'peek'){$slot=-9}
+  elseif($Name-eq 'eat'){
     if($null-eq $script:obsThinkFrame -or $ms-ge $script:obsThinkUntil -or $script:obsSeenTurn-ne $script:obsBusyStart){
       $choices=if($script:obsLayouts.$id.Count -eq 4){@(0,1,-5)}else{@(0,1,2,-5)};if($id-eq 'white-main'){$choices+=-2}
       $script:obsThinkFrame=Get-ObserverDraw ($id+'.think') $choices
@@ -88,14 +91,17 @@ function Set-ObserverFace([string]$Name){
   if(!$script:obsFaces.ContainsKey($key)){
     try{
       $im=Get-ObserverSprite $slot
-      $a=[Windows.Media.Imaging.FormatConvertedBitmap]::new($im,[Windows.Media.PixelFormats]::Bgra32,$null,0)
-      $a.Freeze();$stride=$im.PixelWidth*4;$px=New-Object byte[] ($stride*$im.PixelHeight)
+      $a=if($im.Format -eq [Windows.Media.PixelFormats]::Bgra32){$im}else{[Windows.Media.Imaging.FormatConvertedBitmap]::new($im,[Windows.Media.PixelFormats]::Bgra32,$null,0)}
+      if(!$a.IsFrozen){$a.Freeze()};$stride=$im.PixelWidth*4;$px=[byte[]]::new($stride*$im.PixelHeight)
       $a.CopyPixels($px,$stride,0)
       $script:obsFaces[$key]=@{image=$im;alpha=$a;stride=$stride;pixels=$px}
     }catch{Write-ObserverError $_;$key='-1';$slot=-1}
   }
-  $script:obsFace=$Name;$script:obsFrame=$slot
   $v=$script:obsFaces[$key]
+  if($script:ui.Girl.Source -ne $v.image){
+    Remember-ObserverSprite $script:ui.Girl.Source $id $script:obsFrame
+  }
+  $script:obsFace=$Name;$script:obsFrame=$slot
   if($script:ui.Girl.Source-eq $v.image){return}
   $script:bitmap=$v.image;$script:alphaBitmap=$v.alpha;$script:alphaStride=$v.stride;$script:alphaPixels=$v.pixels
   $script:ui.Girl.Source=$v.image
@@ -106,8 +112,16 @@ function Set-ObserverFace([string]$Name){
   }
 }
 function Tick-ObserverFace{
-  if($script:widgetMusic.Enabled){$script:obsFace='';$script:motionKey='music';return}
+  if($script:def.Hit -and ($script:ui.Girl.IsHitTestVisible -ne [bool]$script:widgetMusic.Enabled)){Set-DragonHitMode}
+  if($script:widgetMusic.Enabled){$script:spring.Release=$false;$script:obsFace='';$script:motionKey='music';return}
+  if($script:def.Until){
+    $face=$script:def.Pose
+    Set-ObserverFace $face
+    Set-ObserverMotion $face
+    return
+  }
   $ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  if($script:spring.ReleasingUntil -gt $ms -and $script:obsMotion -and $script:obsPokeUntil -le $ms -and $script:window.IsVisible -and ($script:collapsed -or $script:bubbleMode -ne 'completion')){return}
   $busy=@($script:obsData.recent|Where-Object {$_.start -and !$_.end -and $ms-[Math]::Max([long]$_.at,[long]$_.start)-ge 0 -and $ms-[Math]::Max([long]$_.at,[long]$_.start)-lt 75000})
   $script:obsBusyStart=if($busy.Count){($busy|Measure-Object start -Maximum).Maximum}else{0}
   $face=if($script:obsPokeUntil-gt $ms){'poke'}elseif(!$script:collapsed -and $script:bubbleMode-eq 'completion'){'done'}elseif($busy.Count){'eat'}else{'idle'}
@@ -116,7 +130,7 @@ function Tick-ObserverFace{
 function Invoke-ObserverPoke{
   try{
     $ms=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $script:obsCombo=if(!$script:collapsed -and $ms-$script:obsLastPoke-le 1600){$script:obsCombo+1}else{1}
+    $script:obsCombo=[Math]::Max(1,[int]$script:def.Hits)
     $script:obsLastPoke=$ms;$script:obsPokeUntil=$ms+1150
     $script:obsPokeSerial++;$script:motionKey=''
     Tick-ObserverFace

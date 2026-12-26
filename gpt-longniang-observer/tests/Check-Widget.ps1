@@ -26,18 +26,161 @@ function Assert-VisibleSprite($Image, [string]$Label) {
     throw "Empty or fully transparent sprite for $Label"
 }
 
+function Assert-SpriteRegistration([string]$Id, [int]$Count) {
+    $expected = @(-1, -5, -6, -7, -8, -9) + (0..($Count - 1))
+    if ($Id -eq 'white-main') { $expected += @(-2, -3, -4) }
+    $table = $script:registration.$Id
+    if (!$table -or @($table.PSObject.Properties.Name).Count -ne $expected.Count) {
+        throw "Unexpected number of sprite alignments for $Id"
+    }
+    foreach ($index in $expected) {
+        $row = $table.([string]$index)
+        if ($row.Count -ne 4 -or $row[0] -le 0 -or $row[1] -le 0) {
+            throw "Missing or invalid alignment for $Id slot $index"
+        }
+        foreach ($value in $row) {
+            if ($null -eq $value -or [double]::IsInfinity($value) -or [double]::IsNaN($value)) {
+                throw "Non-finite alignment for $Id slot $index"
+            }
+        }
+    }
+    if (($table.'-8' -join ',') -ne ($table.'-9' -join ',')) {
+        throw "Cover and peek must share the same registration for $Id"
+    }
+}
+
+function Assert-DefenseFrame([string]$Pose, [int]$Slot, [int]$Left) {
+    $id = $script:characterId
+    $image = $script:ui.Girl.Source
+    if ($script:def.Pose -ne $Pose -or $script:obsFrame -ne $Slot -or
+        $image -isnot [Windows.Media.Imaging.CroppedBitmap] -or
+        $image.SourceRect -ne [Windows.Int32Rect]::new($Left, 0, 400, 400) -or
+        $script:motionKey -notlike "$Pose|$Pose|$Slot|$id|*") {
+        throw "Wrong sheet crop or pose for $id $Pose"
+    }
+    Assert-VisibleSprite $image "$id $Pose"
+    $reg = $script:registration.$id.([string]$Slot)
+    $parts = $script:ui.Girl.RenderTransform.Children
+    $unit = $script:ui.Girl.Width / 208.0
+    if ($parts.Count -ne 3 -or $parts[0].ScaleX -ne $reg[0] -or $parts[0].ScaleY -ne $reg[1] -or
+        $parts[1].X -ne ($reg[2] * $unit) -or $parts[1].Y -ne ($reg[3] * $unit) -or
+        !$script:obsSquash.HasAnimatedProperties -or $script:def.Hit.RenderTransform.HasAnimatedProperties) {
+        throw "Wrong alignment or moving hit target for $id $Pose"
+    }
+    # Advance past the discrete image handoff without pumping a live dispatcher.
+    Stop-SpriteBlend
+}
+
+function Test-DefenseSequence {
+    $id = $script:characterId
+    $d = $script:def
+    $script:collapsed = $true
+    $script:obsFirstTap = $true
+    $script:testNow = 100000L
+    $script:spring.ReleasingUntil = 0L
+    $pair = $script:dragonWords.$id.cover[0]
+    if ($pair.Count -ne 2 -or !$pair[0] -or !$pair[1]) { throw "Missing defense dialogue for $id" }
+    Invoke-DragonClick
+    $script:testNow += 830L
+    Invoke-DragonClick
+    if ($d.Hits -ne 1) { throw 'An 830 ms gap must reset the chain.' }
+    Touch-Dragon $script:testNow -BreakChain
+    if ($d.Hits) { throw 'A non-character interaction must break the chain.' }
+    for ($n = 1; $n -le 9; $n++) {
+        $script:testNow += 829L
+        Invoke-DragonClick
+    }
+    if ($d.Hits -ne 9 -or $d.Until -or $d.Meter.Visibility -ne 'Visible') {
+        throw "Defense started before the tenth tap for $id"
+    }
+    $script:testNow += 100L
+    Invoke-DragonClick
+    $started = $script:testNow
+    if ($d.Until -ne ($started + 60000L) -or $d.Hits -or $d.Meter.Visibility -ne 'Collapsed' -or
+        $script:testCaption -ne $pair[0] -or $d.Peek -ne ($d.Dots + 410L)) {
+        throw "Incorrect defense entry or first line for $id"
+    }
+    Assert-DefenseFrame 'cover' -8 400
+    $script:testNow = $d.Dots
+    Sync-DragonTime $script:testNow
+    if ($d.Pose -ne 'cover' -or $d.Dots) { throw 'The pause must preserve cover.' }
+    $script:testNow = $d.Peek
+    Sync-DragonTime $script:testNow
+    Assert-DefenseFrame 'peek' -9 0
+    if ($script:testCaption -ne $pair[1] -or $d.RetreatAt -ne ($script:sceneStartedAt + 3800L)) {
+        throw "Wrong retort or duration for $id"
+    }
+    Sync-DragonTime ($d.RetreatAt - 1L)
+    if ($d.Pose -ne 'peek') { throw 'Retreated too early.' }
+    $script:testNow = $d.RetreatAt
+    Sync-DragonTime $script:testNow
+    if (!$script:collapsed -or !$d.Until -or $d.RetreatAt) { throw 'Retreat must keep defense active.' }
+    Assert-DefenseFrame 'cover' -8 400
+    $script:testNow = $started + 50000L
+    Invoke-DragonClick
+    if ($script:bubbleMode -ne 'quota' -or $d.Until -ne ($started + 110000L)) {
+        throw 'A fresh interaction must show quota and extend defense.'
+    }
+    Sync-DragonTime ($started + 60000L)
+    Sync-DragonTime ($started + 109999L)
+    if ($d.Until -ne ($started + 110000L)) { throw 'Timer checks changed the idle deadline.' }
+    $script:testNow = $started + 110000L
+    Sync-DragonTime $script:testNow
+    $mix = $script:spring
+    if ($d.Until -or $d.Pose -or $script:obsFrame -ne -1 -or $mix.ReleasingUntil -ne ($script:testNow + 920L) -or
+        $mix.Old.Tag.Slot -ne -8 -or $mix.Bridge.Tag.Slot -ne -9 -or
+        $mix.Bridge.Source -ne $script:obsFaces['-9'].image -or $mix.Bridge.IsHitTestVisible -or
+        !$script:obsDrift.HasAnimatedProperties) {
+        throw "Expected a non-blocking cover-to-peek-to-idle rebound for $id"
+    }
+    Stop-SpriteBlend
+    if ($mix.Old.Source -or $mix.Bridge.Source -or $script:ui.Girl.Opacity -ne 1) {
+        throw 'Completed transitions must release old images.'
+    }
+}
+
 try {
-    foreach ($name in 'characters', 'observer', 'observer-face', 'observer-motion') {
+    $script:quoteLayoutHints = @{}
+    $script:quoteLayoutMap = @{}
+    foreach ($name in 'characters', 'observer', 'observer-face', 'observer-motion', 'observer-dialogue') {
         $file = Join-Path $script:appDir "runtime\$name.ps1"
         . ([scriptblock]::Create([IO.File]::ReadAllText($file, [Text.Encoding]::UTF8)))
     }
+    . (Join-Path $script:appDir 'runtime\observer-defense.ps1')
+    # Load only the actual scene deadline calculation, never the app entry point.
+    $tokens = $errors = $null
+    $tree = [Management.Automation.Language.Parser]::ParseInput(
+        [IO.File]::ReadAllText((Join-Path $script:appDir 'widget.ps1')), [ref]$tokens, [ref]$errors)
+    $ttl = $tree.Find({ param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Restart-SceneTtl'
+    }, $false)
+    if ($errors.Count -or !$ttl) { throw 'Cannot load the scene clock.' }
+    . ([scriptblock]::Create($ttl.Extent.Text))
+    # Simulate only the bubble boundary. No system events, account or worker.
+    function Get-DragonNow { return $script:testNow }
+    function Set-ResetTimeMode {}
+    function Show-Quota { $script:collapsed = $false; $script:bubbleMode = 'quota' }
+    function Click-Character { Show-Quota }
+    function Show-Quote {
+        $script:collapsed = $false
+        $script:bubbleMode = 'quote'
+        $script:testCaption = Get-ObserverQuote
+        Restart-SceneTtl 120 $script:testNow
+    }
+    function Hide-Quota { Cancel-DragonSpeech; $script:collapsed = $true }
     # Build real controls and event bindings without starting the session reader.
     function Sync-Observer {}
     function Write-ObserverError($Record) { throw $Record }
     $xaml = [IO.File]::ReadAllText((Join-Path $script:appDir 'widget.xaml'), [Text.Encoding]::UTF8)
     $mainWindow = [Windows.Markup.XamlReader]::Parse($xaml)
     $script:window = $mainWindow
-    $script:ui = @{ Girl = $mainWindow.FindName('Girl') }
+    $script:ui = @{}
+    foreach ($control in 'Girl', 'Root', 'MenuButton', 'Bubble') {
+        $script:ui[$control] = $mainWindow.FindName($control)
+    }
+    Initialize-Dragon
+    $script:def.Timer.Stop()
+    $script:def.Timer = $null
     Initialize-Observer
     New-ObserverWindow
     $detailsWindow = $script:obsWin
@@ -56,11 +199,13 @@ try {
     $script:window = @{ IsVisible = $true }
     $script:obsMotion = $true
     $script:widgetMusic = @{ Enabled = $false }
-    $atlasFrames = $actions = $bonus = 0
+    $atlasFrames = $actions = $bonus = $defenseFrames = 0
     foreach ($outfit in $outfits) {
         Reset-ObserverFace
         $id = $script:characterId = $outfit.id
         $script:bitmap = Read-WidgetCharacterImage $outfit.path
+        $script:ui.Girl.Source = $script:bitmap
+        Set-DragonBase
         Assert-VisibleSprite $script:bitmap "$id idle"
         Set-ObserverFace 'idle'
         if ($script:obsSkin -ne $id -or $script:ui.Girl.Source -ne $script:bitmap) {
@@ -68,6 +213,7 @@ try {
         }
         $boxes = $script:obsLayouts.$id
         if ($boxes.Count -notin 4, 6) { throw "Unexpected atlas layout for $id" }
+        Assert-SpriteRegistration $id $boxes.Count
         for ($slot = 0; $slot -lt $boxes.Count; $slot++) {
             $image = Get-ObserverSprite $slot
             $x, $y, $width, $height = $boxes[$slot]
@@ -99,18 +245,27 @@ try {
             $script:obsPokeSerial++
             Set-ObserverFace $state
             Set-ObserverMotion $state
-            if ($script:obsFrame -ne $slot -or $script:motionKey -notlike "$state|$pose|*" -or
-                !$script:obsDrift.HasAnimatedProperties) {
+            $animated = if ($pose -eq 'tea') {
+                $script:spring.LoopDrift.HasAnimatedProperties -and $script:spring.LoopTilt.HasAnimatedProperties
+            } else { $script:obsDrift.HasAnimatedProperties -and $script:obsSquash.HasAnimatedProperties }
+            if ($script:obsFrame -ne $slot -or $script:motionKey -notlike "$state|$pose|*" -or !$animated) {
                 throw "Wrong frame or animation for $id $pose"
             }
             Assert-VisibleSprite $script:ui.Girl.Source "$id $pose"
+            Stop-SpriteBlend
             $actions++
         }
+        Test-DefenseSequence
+        $defenseFrames += 2
     }
     Set-ObserverMotion 'off'
-    if ($atlasFrames -ne 56 -or $actions -ne 33 -or $bonus -ne 3) { throw 'Incomplete sprite coverage.' }
-    Write-Output "WPF OK: 2 hidden windows, 11 outfits, $atlasFrames atlas frames, $actions action poses, $bonus bonus frames."
+    if ($atlasFrames -ne 56 -or $actions -ne 33 -or $bonus -ne 3 -or $defenseFrames -ne 22) {
+        throw 'Incomplete sprite coverage.'
+    }
+    Write-Output "WPF OK: 2 hidden windows, 11 outfits, $atlasFrames atlas frames, $actions action poses, $bonus bonus frames, $defenseFrames defense frames, tap/retort/retreat/release timing."
 } finally {
+    if ($script:obsPokeTimer) { $script:obsPokeTimer.Stop() }
+    if ($script:spring.Cleanup) { $script:spring.Cleanup.Stop() }
     if ($detailsWindow) { $detailsWindow.Close() }
     if ($mainWindow) { $mainWindow.Close() }
     # The empty directory doubles as an assertion that no state was persisted.

@@ -12,6 +12,13 @@ $script:obsLines=@{
   thinking=@('等等，我刚数到哪儿了？','脑袋正在冒热气呢。','让我先把这个想法接住！','差一点点，别挠我痒痒。','先记下这一下，等会儿还你。','小龙正在认真动脑筋。')
 }
 function Get-ObserverFeedback{
+  if($script:def.Until){return Get-DragonLine 'again'}
+  $id=$script:characterId
+  if($script:dragonWords.$id){
+    if($script:def.Hits -eq 3){return Get-DragonLine 'third'}
+    if($script:obsBusyStart -and (Get-Random -Maximum 3) -eq 0){return Get-DragonLine 'busy'}
+    return Get-DragonLine 'pet'
+  }
   $pool=if($script:obsLines.ContainsKey($script:characterId)){$script:characterId}else{'common'}
   if($script:obsCombo-ge 3){$pool='combo';$script:obsCombo=0}
   elseif($script:obsBusyStart -and (Get-Random -Maximum 5)-eq 0){$pool='thinking'}
@@ -20,6 +27,10 @@ function Get-ObserverFeedback{
 }
 function Get-ObserverQuote{
   if($script:obsPendingText){$line=$script:obsPendingText;$script:obsPendingText=$null;return $line}
+  if($script:def.Until){
+    $script:def.StageText=$false;$script:def.Dots=0L;$script:def.Tail=''
+    return Get-DragonLine 'again'
+  }
   return Get-WidgetBubbleQuote $script:dataDir
 }
 function Stop-ObserverReply{

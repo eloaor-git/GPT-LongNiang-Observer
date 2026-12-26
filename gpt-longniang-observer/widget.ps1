@@ -295,6 +295,11 @@ function Set-WidgetCharacter([string]$Id,[switch]$NoSave) {
     throw
   }
   if($script:obsLayouts){
+    $script:spring.ReleasingUntil=0L;$script:spring.Release=$false
+    Remember-ObserverSprite $previous.bitmap $previous.id $script:obsFrame
+    $script:motionKey=''
+    Set-DragonBase
+    Clear-DragonHits;Cancel-DragonSpeech
     Stop-ObserverReply
     if(!$script:collapsed -and $script:bubbleMode-eq 'quote'){Hide-Quota}
     Reset-ObserverFace
@@ -370,6 +375,7 @@ function Set-WidgetIndependentLayout {
     [Windows.Controls.Canvas]::SetLeft($script:ui.MenuButton,350-30*$character)
     [Windows.Controls.Canvas]::SetTop($script:ui.MenuButton,$girlTop+20*$character)
   }
+  if($script:def.Hit){Sync-DragonLayout}
   Sync-WidgetCharacterColors
   if($script:widgetMusic -and $script:widgetMusic.Enabled){$script:widgetMusic.CaptureBaseLayout()}
 }
@@ -525,6 +531,9 @@ function Set-BubbleState {
 $script:bubbleEpoch=0;$script:closeTimer=$null
 function Restart-SceneTtl([int]$renderDelay=0,[long]$now=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()){
   $script:sceneStartedAt=$now+$renderDelay;$script:sceneDeadline=$script:sceneStartedAt+$(if($script:bubbleMode-eq 'quota'){9000}elseif($script:bubbleMode-eq 'completion'){8500}else{5000})
+  if($script:def.Until -and !$script:def.StageText -and $script:bubbleMode -eq 'quote'){
+    Start-DragonRetort $script:sceneStartedAt
+  }
   Set-ResetTimeMode 'countdown' $now
   if($script:resetPhaseTimer){$script:resetPhaseTimer.Stop();$script:resetPhaseTimer=$null}
   # Main UI tick drives the countdown. Keep absolute and relative times together.
@@ -608,6 +617,7 @@ function Update-BubbleTooltip {
 }
 
 function Switch-Scene([string]$mode){
+  if($mode -ne 'quote'){Cancel-DragonSpeech}
   if($script:collapsed){return}
   if($script:bubbleMode-eq 'completion' -and $mode-ne 'completion'){Dismiss-CompletionNotification}
   Reset-WidgetAutoQuoteSchedule
@@ -633,6 +643,7 @@ function Test-WidgetCompletionHostForeground {
   return $foreground-eq $script:hostHandle
 }
 function Tick-WidgetAutoQuote([long]$Now,[bool]$Visible) {
+  if($script:def.Until){return}
   $busy=($script:completionNotificationsEnabled -and $script:completionPending) -or !$script:collapsed -or [bool]$script:drag -or $script:context.IsOpen -or $script:settingsSizePreview -or ($script:closeTimer -and $script:closeTimer.IsEnabled) -or (Test-WidgetUpdateEditor)
   if(Test-WidgetAutoQuoteDue $Now $Visible ([bool]$busy)){Show-Quote;$script:autoQuoteDisplayCount++}
 }
@@ -648,7 +659,7 @@ function Open-WidgetBubble([ValidateSet('quota','quote','completion')][string]$M
   $script:bubbleEpoch++;$script:collapsed=$false;$script:sceneRevision++
   $script:bubbleMode=$Mode
   if($Mode-eq 'quote'){$script:ui.QuoteText.Text=Get-ObserverQuote;Fit-QuoteText}
-  if($Mode-eq 'completion'){try{Set-ObserverFace 'done';Set-ObserverMotion 'done'}catch{};$script:ui.QuoteText.Text=Get-ObserverCompletion;Fit-QuoteText;Request-ObserverRefresh}
+  if($Mode-eq 'completion'){if(!$script:def.Until){try{Set-ObserverFace 'done';Set-ObserverMotion 'done'}catch{}};$script:ui.QuoteText.Text=Get-ObserverCompletion;Fit-QuoteText;Request-ObserverRefresh}
   Apply-Scene
   if($script:closeTimer){$script:closeTimer.Stop();$script:closeTimer=$null}
   Set-AnimatedValue $script:ui.SceneText ([Windows.UIElement]::OpacityProperty) 1
@@ -665,6 +676,7 @@ function Open-WidgetBubble([ValidateSet('quota','quote','completion')][string]$M
   Restart-SceneTtl 120;Save-Settings
 }
 function Hide-Quota([switch]$KeepCompletion) {
+  if($script:def){Cancel-DragonSpeech}
   Stop-ObserverReply
   $script:obsFirstTap=$true;$script:obsPendingText=$null
   if($script:collapsed){return}
@@ -692,9 +704,7 @@ function Hide-Quota([switch]$KeepCompletion) {
   $script:closeTimer.Start();Save-Settings
 }
 function Animate-Press([bool]$down) {
-  $x=if($down){1.05}else{1.0};$y=if($down){0.88}else{1.0}
-  Animate-Value $script:ui.PressScale ([Windows.Media.ScaleTransform]::ScaleXProperty) $x 220 0 $true
-  Animate-Value $script:ui.PressScale ([Windows.Media.ScaleTransform]::ScaleYProperty) $y 220 0 $true
+  Set-DragonPress $down
 }
 function Request-Refresh {[IO.File]::WriteAllText((Join-Path $script:dataDir 'refresh.flag'),([DateTime]::UtcNow.ToString('o')+' '+[Guid]::NewGuid().ToString('N')))}
 function Exit-WidgetForSession {
@@ -707,6 +717,17 @@ function Set-MenuVisible([bool]$show){
   $script:ui.MenuButton.Opacity=if($show){1}else{0};$script:ui.MenuButton.IsHitTestVisible=$show
 }
 function Test-GirlAlpha([Windows.Point]$rootPoint){
+  if($script:def.Hit -and !$script:widgetMusic.Enabled){
+    $target=$script:def.Hit;$base=$script:def.Base
+    $point=$script:ui.Root.TranslatePoint($rootPoint,$target)
+    $w=$base.image.PixelWidth;$h=$base.image.PixelHeight
+    $fit=[Math]::Min($target.ActualWidth/$w,$target.ActualHeight/$h)
+    if($fit -le 0){return $false}
+    $x=[int][Math]::Floor(($point.X-($target.ActualWidth-$w*$fit)/2)/$fit)
+    $y=[int][Math]::Floor(($point.Y-($target.ActualHeight-$h*$fit)/2)/$fit)
+    if($x -lt 0 -or $x -ge $w -or $y -lt 0 -or $y -ge $h){return $false}
+    return $base.pixels[$y*$base.stride+$x*4+3] -gt 10
+  }
   $point=$script:ui.Root.TranslatePoint($rootPoint,$script:ui.Girl)
   $fit=[Math]::Min($script:ui.Girl.ActualWidth/$script:bitmap.PixelWidth,$script:ui.Girl.ActualHeight/$script:bitmap.PixelHeight)
   if($fit-le 0){return $false}
@@ -718,7 +739,7 @@ function Test-GirlAlpha([Windows.Point]$rootPoint){
 function Test-WidgetHit([Windows.Point]$rootPoint){
   $hit=$script:ui.Root.InputHitTest($rootPoint)
   if(!$hit){return $false}
-  if($hit-eq $script:ui.Girl){return Test-GirlAlpha $rootPoint}
+  if($hit-eq $script:ui.Girl -or $hit-eq $script:def.Hit){return Test-GirlAlpha $rootPoint}
   return $true
 }
 function Reset-Label($seconds){
@@ -831,6 +852,8 @@ function Update-Quota {
  . ([ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $script:appDir 'runtime\observer-dock.ps1'),[Text.Encoding]::UTF8)))
  . ([ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $script:appDir 'runtime\observer-motion.ps1'),[Text.Encoding]::UTF8)))
  . ([ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $script:appDir 'runtime\observer-dialogue.ps1'),[Text.Encoding]::UTF8)))
+. (Join-Path $script:appDir 'runtime\observer-defense.ps1')
+Initialize-Dragon
 Initialize-Observer
 Initialize-ObserverDock
 # Initialize WPF font metrics before the first click without changing the visible text.
@@ -878,6 +901,7 @@ $ex=[GptWidgetNative]::GetWindowLongPtr($script:widgetHandle,-20).ToInt64()
 $source=[Windows.Interop.HwndSource]::FromHwnd($script:widgetHandle)
 $script:messageHook=[Windows.Interop.HwndSourceHook]{param($hwnd,$msg,$w,$l,[ref]$handled)
   if($msg-eq 0x47){$script:occlusionRecovery.OnPositionChanged($l)}
+  if($msg -eq 0x218 -and $w.ToInt64() -in 7,18){$script:hostEventTimer.Start()}
   if($msg-eq 0x02E0 -or $msg-eq 0x007E -or $msg-eq 0x001A){
     $script:lastPosition=$null
     if($script:hostEventTimer -and !$script:hostEventTimer.IsEnabled){$script:hostEventTimer.Start()}
@@ -894,15 +918,16 @@ $source.AddHook($script:messageHook)
 Initialize-WidgetSettingsMenu
 Add-ObserverMenu
 Add-ObserverDockMenu
+Register-DragonInput
 $script:ui.Refresh.Add_Click({param($sender,$event)Request-ObserverRefresh;Restart-SceneTtl;$script:ui.Status.Text='正在刷新额度…';$event.Handled=$true})
 $script:ui.MenuButton.Add_Click({Open-WidgetMenu})
 $script:menuTimer=New-Object Windows.Threading.DispatcherTimer
 $script:menuTimer.Interval=[TimeSpan]::FromMilliseconds(180)
 $script:menuTimer.Add_Tick({
   $script:menuTimer.Stop()
-  if(!$script:ui.Girl.IsMouseOver -and !$script:ui.MenuButton.IsMouseOver -and !$script:context.IsOpen){Set-MenuVisible $false}
+  if(!$script:def.Hit.IsMouseOver -and !$script:ui.Girl.IsMouseOver -and !$script:ui.MenuButton.IsMouseOver -and !$script:context.IsOpen){Set-MenuVisible $false}
 })
-foreach($control in @($script:ui.Girl,$script:ui.MenuButton)){
+foreach($control in @($script:ui.Girl,$script:def.Hit,$script:ui.MenuButton)){
   $control.Add_MouseEnter({$script:menuTimer.Stop();Set-MenuVisible $true})
   $control.Add_MouseLeave({$script:menuTimer.Start()})
 }
@@ -936,6 +961,7 @@ $pressMove={param($sender,$event)
     $musicRect=New-Object GptWidgetNative+Rect;[GptWidgetNative]::GetWindowRect($script:widgetHandle,[ref]$musicRect)|Out-Null
     $script:drag.left=$musicRect.Left;$script:drag.top=$musicRect.Top
   }
+  if(!$script:drag.moved){Touch-Dragon (Get-DragonNow) -BreakChain}
   if(!$script:drag.moved -and !$script:collapsed){Hide-Quota}
   $script:drag.moved=$true
   if($script:followHost -and $script:hostHandle-eq [IntPtr]::Zero){return}
@@ -984,20 +1010,27 @@ $pressUp={param($sender,$event)
   $moved=$script:drag.moved;$script:drag=$null;$sender.ReleaseMouseCapture()
   Animate-Press $false
   Play-WidgetReleaseSound
-  if(!$moved){Invoke-ObserverPoke;Click-Character}
-  else{try{Lock-ObserverDrop}catch{Write-ObserverError $_}}
+  if(!$moved){
+    try{Invoke-DragonClick}catch{Write-ObserverError $_}
+  }
+  else{Touch-Dragon (Get-DragonNow) -BreakChain;try{Lock-ObserverDrop}catch{Write-ObserverError $_}}
   if(!$script:obsGlide){Save-Settings;$script:hostEventTimer.Start()}
   $event.Handled=$true
 }
 $script:ui.Girl.Add_MouseLeftButtonDown($pressDown);$script:ui.Girl.Add_MouseMove($pressMove);$script:ui.Girl.Add_MouseLeftButtonUp($pressUp)
-$script:ui.Girl.Add_LostMouseCapture({
+$lostPress={
   if($script:drag -and $script:drag.music){
     Reset-WidgetAutoQuoteSchedule;$script:drag=$null
     if(Test-WidgetMusicActive){$script:widgetMusic.EndHold()}
     Stop-WidgetAudio;$script:hostEventTimer.Start();return
   }
-  if($script:drag){Reset-WidgetAutoQuoteSchedule;$script:drag=$null;Animate-Press $false;Stop-WidgetAudio;Save-Settings;$script:hostEventTimer.Start()}
-})
+  if($script:drag){Touch-Dragon (Get-DragonNow) -BreakChain;Reset-WidgetAutoQuoteSchedule;$script:drag=$null;Animate-Press $false;Stop-WidgetAudio;Save-Settings;$script:hostEventTimer.Start()}
+}
+$script:ui.Girl.Add_LostMouseCapture($lostPress)
+$script:def.Hit.Add_MouseLeftButtonDown($pressDown)
+$script:def.Hit.Add_MouseMove($pressMove)
+$script:def.Hit.Add_MouseLeftButtonUp($pressUp)
+$script:def.Hit.Add_LostMouseCapture($lostPress)
 function Ensure-QuotaWorker([long]$now){
   $updateFlag=Join-Path $script:dataDir 'update-installing.json'
   if(Test-Path -LiteralPath $updateFlag){
@@ -1063,7 +1096,7 @@ function Stop-WidgetRuntime {
   try{if($script:mutexOwned){$script:mutex.ReleaseMutex();$script:mutexOwned=$false}}catch{};try{$script:mutex.Dispose()}catch{}
 }
 function Write-WidgetPresence([bool]$visible,[long]$now){
-Write-WidgetJson (Join-Path $script:dataDir 'presence.json') @{observer=@{version='1.5.0';frame=$script:obsFrame;skin=$script:obsSkin;motion=$script:motionState;below=[bool]$script:obsBelow;dockX=$script:obsDockX;dockY=$script:obsDockY;randomMinutes=$script:obsEvery;face=$script:obsFace;open=[bool]($script:obsWin -and $script:obsWin.IsVisible);period=$script:obsRange;updated=$script:obsStamp};visible=[bool]$visible;at=$now;host=$script:hostHandle.ToInt64();widget=$script:widgetHandle.ToInt64();pid=$PID;character=@{id=$script:characterId;name=$script:activeCharacter.name;galleryOpen=[bool]($script:characterGallery -and $script:characterGallery.IsVisible)};sound=(Get-WidgetAudioStatus);followHost=$script:followHost;follow=@{ready=$script:hostFollower.Ready;events=$script:hostFollower.MovementEvents;mode='native-immediate';animationPaddingDip=14};sizing=@{character=$script:scale;bubble=$script:bubbleScale;display=$script:displayScale;preview=[bool]$script:settingsSizePreview};autoQuotes=@{enabled=$script:autoQuoteEnabled;intervalSeconds=$script:autoQuoteIntervalSeconds;nextAt=$script:autoQuoteNextAt;displayCount=$script:autoQuoteDisplayCount};completion=(Get-CompletionNotificationStatus);recovery=@{checks=$script:occlusionRecovery.Checks;toggles=$script:occlusionRecovery.Toggles;pending=$script:occlusionRecovery.Pending;cloaked=$script:occlusionRecovery.OwnedCloak;failed=$script:occlusionRecovery.Failed;hresult=$script:occlusionRecovery.LastHresult};music=(Get-WidgetMusicStatus);scene=@{open=!$script:collapsed;mode=$script:bubbleMode;resetTimeMode=$script:resetTimeMode;startedAt=$script:sceneStartedAt;closesAt=$script:sceneDeadline;shortReset=$script:ui.ShortReset.Text;weekReset=$script:ui.WeekReset.Text}}
+Write-WidgetJson (Join-Path $script:dataDir 'presence.json') @{observer=@{version='1.6.0';defenseRevision=3;chain=$script:def.Hits;defending=[bool]$script:def.Until;frame=$script:obsFrame;skin=$script:obsSkin;motion=$script:motionState;below=[bool]$script:obsBelow;dockX=$script:obsDockX;dockY=$script:obsDockY;randomMinutes=$script:obsEvery;face=$script:obsFace;open=[bool]($script:obsWin -and $script:obsWin.IsVisible);period=$script:obsRange;updated=$script:obsStamp};visible=[bool]$visible;at=$now;host=$script:hostHandle.ToInt64();widget=$script:widgetHandle.ToInt64();pid=$PID;character=@{id=$script:characterId;name=$script:activeCharacter.name;galleryOpen=[bool]($script:characterGallery -and $script:characterGallery.IsVisible)};sound=(Get-WidgetAudioStatus);followHost=$script:followHost;follow=@{ready=$script:hostFollower.Ready;events=$script:hostFollower.MovementEvents;mode='native-immediate';animationPaddingDip=14};sizing=@{character=$script:scale;bubble=$script:bubbleScale;display=$script:displayScale;preview=[bool]$script:settingsSizePreview};autoQuotes=@{enabled=$script:autoQuoteEnabled;intervalSeconds=$script:autoQuoteIntervalSeconds;nextAt=$script:autoQuoteNextAt;displayCount=$script:autoQuoteDisplayCount};completion=(Get-CompletionNotificationStatus);recovery=@{checks=$script:occlusionRecovery.Checks;toggles=$script:occlusionRecovery.Toggles;pending=$script:occlusionRecovery.Pending;cloaked=$script:occlusionRecovery.OwnedCloak;failed=$script:occlusionRecovery.Failed;hresult=$script:occlusionRecovery.LastHresult};music=(Get-WidgetMusicStatus);scene=@{open=!$script:collapsed;mode=$script:bubbleMode;resetTimeMode=$script:resetTimeMode;startedAt=$script:sceneStartedAt;closesAt=$script:sceneDeadline;shortReset=$script:ui.ShortReset.Text;weekReset=$script:ui.WeekReset.Text}}
 }
 function Tick-Widget {
   if($script:obsGlide){return}
@@ -1071,6 +1104,7 @@ function Tick-Widget {
   $script:updating=$true
   try{
   $now=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  if($script:def.Until -or $script:def.Hits){Sync-DragonTime $now}
   Tick-Scene $now
   if($now-$script:lastPresence-ge 1000 -and (Test-Path -LiteralPath (Join-Path $script:dataDir 'stop.flag'))){$script:window.Close();return}
   Ensure-QuotaWorker $now
@@ -1188,6 +1222,7 @@ function Tick-Widget {
     $script:context.IsOpen=$false
     # Also return any owned quote editor to the normal band before hiding the overlay.
     [GptWidgetNative]::SetWindowPos($script:widgetHandle,[IntPtr](-2),0,0,0,0,0x13)|Out-Null
+    Suspend-DragonSpeech
     $script:window.Hide()
   }
   $recoverAllowed=$script:followHost -and $visible -and !$script:drag -and !$script:context.IsOpen -and !$script:settingsSizePreview -and !($script:characterGallery -and $script:characterGallery.IsVisible) -and !($script:quoteEditor -and $script:quoteEditor.IsVisible)
@@ -1227,6 +1262,8 @@ $script:timer=New-Object Windows.Threading.DispatcherTimer
 $script:timer.Interval=[TimeSpan]::FromMilliseconds(1000)
 $script:timer.Add_Tick({try{Tick-Widget}catch{[IO.File]::WriteAllText((Join-Path $script:dataDir 'display-error.txt'),$_.Exception.Message)}})
 $script:window.Add_Closed({
+  Stop-SpriteBlend
+  if($script:def.Timer){$script:def.Timer.Stop()}
   Stop-WidgetRuntime
   [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown()
 })

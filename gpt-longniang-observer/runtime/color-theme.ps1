@@ -210,6 +210,7 @@ function Initialize-WidgetColors {
 }
 function Update-WidgetColorScene {
   if(!$script:widgetColors){return}
+  if($script:def.Bar -and (Set-DragonBubble)){return}
   if($script:widgetMusic -and $script:widgetMusic.Enabled){Restore-WidgetOriginalColors;return}
   $text=if($script:bubbleMode-eq 'quote'){[string]$script:ui.QuoteText.Tag}else{''}
   if(!$text -and $script:bubbleMode-eq 'quote'){$text=$script:ui.QuoteText.Text}

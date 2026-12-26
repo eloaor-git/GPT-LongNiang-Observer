@@ -26,6 +26,7 @@ function Invoke-ObserverWardrobe{
   Reset-ObserverWardrobe
 }
 function Tick-ObserverWardrobe([long]$ms){
+  if($script:def.Until -or $script:def.Hits){return}
   if($script:obsEvery -and $ms-ge $script:obsNext -and !$script:drag -and $script:collapsed -and !$script:context.IsOpen -and !(Test-WidgetUpdateEditor) -and !(Test-WidgetMusicActive)){
     Reset-ObserverWardrobe
     try{Invoke-ObserverWardrobe}catch{Write-ObserverError $_}
