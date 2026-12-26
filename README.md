@@ -62,7 +62,14 @@ codex plugin add gpt-longniang-observer@gpt-longniang-local --json
 codex plugin list --marketplace gpt-longniang-local --json
 ```
 
-核对目标插件的 `installed` 和 `enabled` 均为 `true`。若用户要求立即打开，用第二步返回的 `installedPath` 定位 `runtime/open-widget.ps1`，将脚本的完整路径作为独立参数传给 `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File`，并在路径后加 `-Open`。脚本会等待窗口显示并报告结果。已经安装的用户也可用插件自带的 [打开挂件](gpt-longniang-observer/skills/open-widget/SKILL.md) 入口。钩子信任由用户在 Codex 中确认。
+核对目标插件的 `installed` 和 `enabled` 均为 `true`。用户要求立即打开时，将第二步返回的 `installedPath` 保存为 `$installedPath`，运行下面两行。脚本会等到挂件显示并报告结果。
+
+```powershell
+$entry = Join-Path $installedPath 'runtime\open-widget.ps1'
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$entry" -Open
+```
+
+已经安装的用户也可用插件自带的 [打开挂件](gpt-longniang-observer/skills/open-widget/SKILL.md) 入口。钩子信任由用户在 Codex 中确认。
 
 市场版无需运行 `Install.ps1`，无需手改 `config.toml` 或向插件缓存里写入本机路径。若客户端尚未刷新插件目录，重启 Codex 后再检查。
 
@@ -197,6 +204,7 @@ v1.8.0 起，呆呆脸跟随用量观察窗的红色预警线，默认生效。�
 <details>
 <summary>安装失败、看不到挂件，或者额度没有显示？</summary>
 
+- **添加市场时 GitHub 连接超时或重置**。若本机已配置 GitHub SSH，可把添加市场命令中的 HTTPS 地址换成 `git@github.com:eloaor-git/GPT-LongNiang-Observer.git`。也可以选用上面的 ZIP 方式。
 - **找不到 Node.js**。安装后重新打开终端，运行 `node --version` 确认主版本至少为 20。
 - **找不到兼容的 Codex**。打开已更新的 Codex 桌面应用后重试。可通过 `CODEX_CLI_PATH` 指向支持 `plugin marketplace add`、`plugin add` 和 `plugin list --marketplace` 的 `codex.exe`。
 - **市场版看不到挂件**。将 Codex 主窗口切到前台，确认插件已启用。检查 SessionStart 钩子是否已信任，随后新开会话。若刚刚右键退出过挂件，可用「打开白龙观察窗」恢复。
