@@ -11,12 +11,12 @@ try {
   $journal=Read-WidgetUpdateJson (Join-Path (Get-WidgetUpdateAgentDir) 'update-transaction.json')
   if(!$UpdateToken -and $journal -and $journal.phase-notin @('committed','rolled-back')){throw 'Recover the unfinished update before installing.'}
   $config=Get-WidgetInstallPreflight -SourceDir $appDir -AppDir $appDir
+  Assert-WidgetZipMarketplace $config.codexPath $config.marketplaceRoot
   $null=New-Item -ItemType Directory -Path $config.dataDir -Force
   Stop-WidgetSupervisorTask -AppDir $appDir -Configuration $config
   Stop-WidgetGui -AppDir $appDir -DataDir $config.dataDir
   Install-WidgetUpdateAgent $appDir $config.dataDir
   Write-WidgetSupervisorJson (Join-Path $appDir 'installation.json') $config
-  Write-WidgetSupervisorJson (Join-Path $appDir '.mcp.json') @{mcpServers=@{'gpt-longniang-observer'=@{command=$config.nodePath;args=@((Join-Path $appDir 'runtime\mcp.mjs'))}}}
   & $config.codexPath plugin marketplace add $config.marketplaceRoot --json
   if($LASTEXITCODE-ne 0){throw 'Codex rejected the local marketplace.'}
   & $config.codexPath plugin add 'gpt-longniang-observer@gpt-longniang-local' --json

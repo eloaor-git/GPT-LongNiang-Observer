@@ -2,11 +2,13 @@
 $config=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'installation.json') -Raw -Encoding UTF8|ConvertFrom-Json
 . (Join-Path $PSScriptRoot 'runtime\supervisor-task.ps1')
 . (Join-Path $PSScriptRoot 'runtime\update-common.ps1')
+. (Join-Path $PSScriptRoot 'runtime\install-preflight.ps1')
 $lock=Enter-WidgetUpdateLock
 try {
   $journal=Read-WidgetUpdateJson (Join-Path (Get-WidgetUpdateAgentDir) 'update-transaction.json')
   if($journal -and $journal.phase-notin @('committed','rolled-back')){throw 'Recover the unfinished update before disabling the widget.'}
 $null=Get-WidgetSupervisorInfo -AppDir $PSScriptRoot -Configuration $config
+Assert-WidgetZipMarketplace $config.codexPath (Split-Path $PSScriptRoot -Parent)
 # Refuse a foreign startup registration before stopping this installation.
 if(Test-Path -LiteralPath $config.startupShortcut){
   $link=(New-Object -ComObject WScript.Shell).CreateShortcut($config.startupShortcut)

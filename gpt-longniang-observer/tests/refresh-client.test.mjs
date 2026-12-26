@@ -15,8 +15,8 @@ const worker=fileURLToPath(new URL('../runtime/watch.mjs',import.meta.url));
 // Missing-CLI fixtures must not discover the developer's installed Codex.
 function isolatedWorkerEnv(dir){
   const env={...process.env};
-  for(const key of Object.keys(env))if(['localappdata','path'].includes(key.toLowerCase()))delete env[key];
-  return {...env,LOCALAPPDATA:dir,PATH:dir,GPT_NIANG_CODEX_APP:path.join(dir,'absent.app')};
+  for(const key of Object.keys(env))if(['localappdata','path','codex_home'].includes(key.toLowerCase()))delete env[key];
+  return {...env,LOCALAPPDATA:dir,PATH:dir,CODEX_HOME:dir,GPT_NIANG_CODEX_APP:path.join(dir,'absent.app')};
 }
 const mockCli=[
   "const fs=require('node:fs'),readline=require('node:readline');",
@@ -121,6 +121,42 @@ test('two actual worker startups share one writer and recover an absent GUI for 
     assert.equal(fs.existsSync(path.join(dir,'worker-status.json')),false);
   } finally {
     for(const child of children)if(child.exitCode===null && child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test('a headless worker starts local statistics only for a live matching widget and exits with it',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gpt-longniang-adopt-'));
+  const config=path.join(dir,'installation.json'),runtime=path.join(dir,'runtime.json');
+  const presence=path.join(dir,'presence.json'),stats=path.join(dir,'observer-local.json');
+  const gui={pid:process.pid,widget:42};
+  const waitFor=async (predicate,message)=>{
+    const deadline=Date.now()+5000;
+    while(!predicate() && Date.now()<deadline)await pause(25);
+    assert.ok(predicate(),message);
+  };
+  let child;
+  try{
+    atomicJson(config,{dataDir:dir,codexPath:path.join(dir,'missing-codex.exe')});
+    child=spawn(process.execPath,[worker,config,'0'],{env:isolatedWorkerEnv(dir),windowsHide:true,stdio:'ignore'});
+    await waitFor(()=>healthyWorker(dir)?.pid===child.pid,'Headless worker did not start');
+    const first=healthyWorker(dir).at;
+    atomicJson(runtime,gui);
+    atomicJson(presence,{...gui,widget:43,visible:false,at:Date.now()});
+    await waitFor(()=>healthyWorker(dir)?.at>first,'Worker stopped before GUI startup');
+    assert.equal(fs.existsSync(stats),false);
+    // A minimized GUI needs statistics but should not trigger a quota read.
+    atomicJson(presence,{...gui,visible:false,at:Date.now()});
+    await waitFor(()=>readJson(stats)?.sessions===0,'Existing quota worker never started the observer');
+    const sample=readJson(stats).at;
+    await waitFor(()=>healthyWorker(dir)?.at>sample,'Worker lost its GUI');
+    assert.equal(readJson(stats).at,sample);
+    assert.equal(healthyWorker(dir).lastRefresh,0);
+    fs.unlinkSync(presence);fs.unlinkSync(runtime);
+    await waitFor(()=>child.exitCode===0,'Adopted worker outlived its widget');
+    assert.equal(fs.existsSync(path.join(dir,'worker.lock')),false);
+  }finally{
+    if(child && child.exitCode===null && child.signalCode===null){const exited=once(child,'exit');child.kill();await exited;}
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });

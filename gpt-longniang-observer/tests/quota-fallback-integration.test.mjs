@@ -15,7 +15,7 @@ test('the worker exposes a fresh direct quota after routing timeout and clears i
   const prefix=path.join(temp,'gpt-longniang-direct-fallback-');
   const dir=fs.mkdtempSync(prefix);
   const worker=fileURLToPath(new URL('../runtime/watch.mjs',import.meta.url));
-  const config={dataDir:dir,nodePath:process.execPath,codexPath:process.execPath};
+  const config={appDir:dir,dataDir:dir,nodePath:process.execPath,codexPath:process.execPath};
   const configPath=path.join(dir,'installation.json');
   const identity='fixture-workspace-identity';
   const script=[
@@ -32,11 +32,9 @@ test('the worker exposes a fresh direct quota after routing timeout and clears i
   try{
     fs.writeFileSync(path.join(dir,'app-server'),script);
     atomicJson(configPath,config);
-    const runtimeSource=fileURLToPath(new URL('../runtime/',import.meta.url));
-    const runtimeTarget=path.join(dir,'runtime');fs.mkdirSync(runtimeTarget);
-    for(const name of fs.readdirSync(runtimeSource))if(name.endsWith('.mjs'))fs.copyFileSync(path.join(runtimeSource,name),path.join(runtimeTarget,name));
-    fs.mkdirSync(path.join(dir,'.codex-plugin'));
-    fs.copyFileSync(fileURLToPath(new URL('../.codex-plugin/plugin.json',import.meta.url)),path.join(dir,'.codex-plugin','plugin.json'));
+    // Simulate an active ZIP installation with an MCP hosted in a separate cache.
+    fs.writeFileSync(path.join(dir,'widget.ps1'),'');
+    atomicJson(path.join(dir,'GPTLongNiangObserver','update-agent','binding.json'),{appDir:dir,dataDir:dir});
     atomicJson(path.join(dir,'status.json'),{ok:true,queryOk:true,accountKey:'old-user',windows:[{remaining:99}],observedAt:1});
     const startWorker=()=>{
       if(child)return;
@@ -50,7 +48,10 @@ test('the worker exposes a fresh direct quota after routing timeout and clears i
     assert.equal(first.accountKey,null);assert.equal(first.clearPrevious,true);assert.equal(first.accountVerified,false);
     const saved=readJson(path.join(dir,'status.json'));
     assert.equal(saved.accountKey,null);assert.equal(JSON.stringify(saved).includes(identity),false);
-    mcp=spawn(process.execPath,[path.join(runtimeTarget,'mcp.mjs')],{windowsHide:true,stdio:['pipe','pipe','pipe']});
+    mcp=spawn(process.execPath,[path.join(path.dirname(worker),'mcp.mjs')],{
+      windowsHide:true,stdio:['pipe','pipe','pipe'],
+      env:{LOCALAPPDATA:dir,CODEX_HOME:dir,CODEX_CLI_PATH:process.execPath,SystemRoot:process.env.SystemRoot,TEMP:dir,TMP:dir}
+    });
     let output='';mcp.stdout.on('data',chunk=>{output+=chunk;});
     const closed=once(mcp,'close');
     mcp.stdin.end(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_codex_usage'}})+'\n');

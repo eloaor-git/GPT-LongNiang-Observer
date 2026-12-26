@@ -1,8 +1,16 @@
-﻿param([switch]$CheckOnly)
+﻿param([switch]$CheckOnly,[string]$PluginConfig)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'supervisor-task.ps1')
 $appDir=Split-Path $PSScriptRoot -Parent
-$info=Get-WidgetSupervisorInfo $appDir
+$configuration=$null
+if($PluginConfig){
+  . (Join-Path $PSScriptRoot 'install-preflight.ps1')
+  $configuration=Get-Content -LiteralPath $PluginConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+  $profileFile=Join-Path $configuration.codexHome 'config.toml'
+  $manifestFile=Join-Path $appDir '.codex-plugin\plugin.json'
+  $env:CODEX_HOME=$configuration.codexHome
+}
+$info=Get-WidgetSupervisorInfo $appDir $configuration
 if(!('GptWidgetSupervisorNative' -as [type])){
 Add-Type -TypeDefinition @'
 using System;using System.Collections.Generic;using System.Diagnostics;using System.Runtime.InteropServices;using System.Text;
@@ -89,18 +97,44 @@ $pauseFile=Join-Path $info.DataDir 'supervisor-pause.json'
 $nextLaunch=[DateTime]::MinValue
 $nextStatus=[DateTime]::MinValue
 $lastVisibleHostKey=''
+$lastProfileStamp=$null
+$lastHostSeen=[DateTime]::UtcNow
+$registrationFailures=0
 $pendingGui=$null
 $supervisorProcess=Get-Process -Id $PID
 try{$processStartedAt=$supervisorProcess.StartTime.ToUniversalTime().ToString('o')}finally{$supervisorProcess.Dispose()}
 try{
   while($true){
-    if((Test-Path -LiteralPath (Join-Path $info.DataDir 'supervisor-disabled.flag')) -or (Test-Path -LiteralPath (Join-Path $info.DataDir 'supervisor-stop.flag'))){break}
+    if($PluginConfig){
+      # The trusted SessionStart hook returns immediately. Follow the desktop
+      # and recheck the plugin only when its cache or profile changes.
+      if(![IO.File]::Exists($manifestFile)){break}
+      $stamp=[IO.File]::GetLastWriteTimeUtc($profileFile)
+      if($stamp-ne $lastProfileStamp){
+        try{
+          if(!(Test-WidgetPluginRegistration $configuration.codexPath $configuration.version)){break}
+          $lastProfileStamp=$stamp
+          $registrationFailures=0
+        }catch{
+          [IO.File]::WriteAllText((Join-Path $info.DataDir 'supervisor-error.txt'),'Could not verify Codex plugin registration.')
+          $registrationFailures++
+          if($registrationFailures-ge 3){break}
+          Start-Sleep -Seconds 2
+          continue
+        }
+      }
+    }elseif((Test-Path -LiteralPath (Join-Path $info.DataDir 'supervisor-disabled.flag')) -or (Test-Path -LiteralPath (Join-Path $info.DataDir 'supervisor-stop.flag'))){break}
     try{
       $hosts=@([GptWidgetSupervisorNative]::Hosts())
+      if($PluginConfig){
+        if($hosts.Count){$lastHostSeen=[DateTime]::UtcNow}
+        elseif(([DateTime]::UtcNow-$lastHostSeen).TotalSeconds-ge 20){break}
+      }
       $settings=$null;try{$settings=Get-Content -LiteralPath (Join-Path $info.DataDir 'settings.json') -Raw -Encoding UTF8|ConvertFrom-Json}catch{}
       $desktop=$settings -and $null-ne $settings.followHost -and !$settings.followHost
       $pause=$null;try{$pause=Get-Content -LiteralPath $pauseFile -Raw -Encoding UTF8|ConvertFrom-Json}catch{}
       $paused=Test-WidgetSupervisorPause $pause $hosts
+      if($PluginConfig -and $pause.desktop -and $pause.ownerPid-ne $PID){$paused=$false}
       if($pause -and !$paused){Remove-Item -LiteralPath $pauseFile -ErrorAction SilentlyContinue}
       $visible=@($hosts|Where-Object{$_.visible})
       $visibleHostKey=(@($visible|Sort-Object handle|ForEach-Object{'{0}:{1}:{2}'-f $_.handle,$_.pid,$_.started}) -join '|')
@@ -109,13 +143,15 @@ try{
       # Retain the launch handle until startup finishes, so slow WPF startup
       # cannot create another GUI process before runtime.json is available.
       if($pendingGui -and ($running -or $pendingGui.HasExited)){$pendingGui.Dispose();$pendingGui=$null}
-      if(!$paused -and ($desktop -or $visible.Count-gt 0) -and !$running -and !$pendingGui -and [DateTime]::UtcNow-ge $nextLaunch){
+      if(!$paused -and (!$PluginConfig -or $hosts.Count) -and ($desktop -or $visible.Count-gt 0) -and !$running -and !$pendingGui -and [DateTime]::UtcNow-ge $nextLaunch){
         $nextLaunch=[DateTime]::UtcNow.AddSeconds(10)
         $powerShell=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $pendingGui=Start-Process -FilePath $powerShell -ArgumentList @('-NoLogo','-NoProfile','-STA','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',('"'+(Join-Path $info.AppDir 'runtime\start-widget.ps1')+'"'),'-WidgetPath',('"'+(Join-Path $info.AppDir 'widget.ps1')+'"')) -WindowStyle Hidden -PassThru
+        $guiArgs=@('-NoLogo','-NoProfile','-STA','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',('"'+(Join-Path $info.AppDir 'runtime\start-widget.ps1')+'"'),'-WidgetPath',('"'+(Join-Path $info.AppDir 'widget.ps1')+'"'))
+        if($PluginConfig){$guiArgs+=@('-PluginConfig',('"'+$PluginConfig+'"'),'-OwnerPid',[string]$PID)}
+        $pendingGui=Start-Process -FilePath $powerShell -ArgumentList $guiArgs -WorkingDirectory $info.DataDir -WindowStyle Hidden -PassThru
       }
       if([DateTime]::UtcNow-ge $nextStatus){
-        Write-WidgetSupervisorJson (Join-Path $info.DataDir 'supervisor-status.json') @{pid=$PID;processStartedAt=$processStartedAt;at=[DateTime]::UtcNow.ToString('o');mainWindows=$hosts.Count;visibleWindows=$visible.Count;paused=$paused;widgetRunning=$running;taskName=$info.TaskName}
+        Write-WidgetSupervisorJson (Join-Path $info.DataDir 'supervisor-status.json') @{pid=$PID;processStartedAt=$processStartedAt;at=[DateTime]::UtcNow.ToString('o');mainWindows=$hosts.Count;visibleWindows=$visible.Count;paused=$paused;widgetRunning=$running;taskName=$info.TaskName;pluginConfig=$PluginConfig}
         $nextStatus=[DateTime]::UtcNow.AddSeconds(5)
       }
     }catch{try{[IO.File]::WriteAllText((Join-Path $info.DataDir 'supervisor-error.txt'),$_.Exception.Message)}catch{}}

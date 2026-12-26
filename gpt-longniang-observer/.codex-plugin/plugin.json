@@ -1,11 +1,18 @@
 {
   "name": "gpt-longniang-observer",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "白龙观察窗 · Codex 订阅额度、会话 Token 与每日趋势，支持换装和贴边。",
   "mcpServers": "./.mcp.json",
+  "hooks": "./hooks/hooks.json",
+  "skills": "./skills/",
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/open-widget/SKILL.md"
+    }
+  },
   "interface": {
     "displayName": "白龙观察窗",
-    "shortDescription": "查看 Codex 额度和会话用量的白龙桌面挂件。",
+    "shortDescription": "Windows 白龙挂件 · Node.js 20+。信任会话启动钩子后自动显示。",
     "longDescription": "Windows 桌面挂件。戳一下查看订阅额度，打开详情查看会话 Token、额度分摊估算和每日记录。任一有效额度窗口剩余 10% 或更少时，角色会露出呆呆脸。12 套白龙装扮各有专属台词，连戳十下可触发防御。基于 T7moris/GPT-Niang 开发。",
     "developerName": "eloaor-git",
     "category": "Productivity",
@@ -13,6 +20,7 @@
       "Interactive"
     ],
     "defaultPrompt": [
+      "打开白龙观察窗",
       "用白龙观察窗查询我的 Codex 额度"
     ],
     "brandColor": "#9B86C1",

@@ -109,10 +109,27 @@ function Get-WidgetInstallPreflight {
   foreach($directory in @($appDir,(Split-Path (Split-Path $appDir -Parent) -Parent),$dataDir,$startup,(Get-WidgetUpdateAgentDir))){Test-WidgetWritableDirectory $directory}
   return $config
 }
-function Assert-WidgetPluginRegistration([string]$Codex,[string]$Version) {
+function Test-WidgetPluginRegistration([string]$Codex,[string]$Version) {
   $result=Invoke-WidgetCodexReadOnly $Codex 'plugin list --marketplace gpt-longniang-local --json' 30000
   if($result.exitCode-ne 0){throw ('Plugin registration query failed; registration may already exist. '+$result.error)}
   $catalog=$result.output|ConvertFrom-Json
   $match=@($catalog.installed|Where-Object{$_.pluginId-eq 'gpt-longniang-observer@gpt-longniang-local' -and $_.version-eq $Version -and $_.installed -and $_.enabled})
-  if($match.Count-ne 1){throw 'Codex did not report one enabled GPT LongNiang plugin.'}
+  return $match.Count-eq 1
+}
+function Assert-WidgetPluginRegistration([string]$Codex,[string]$Version) {
+  if(!(Test-WidgetPluginRegistration $Codex $Version)){throw 'Codex did not report one enabled GPT LongNiang plugin.'}
+}
+function Assert-WidgetZipMarketplace([string]$Codex,[string]$Root) {
+  # One plugin identity, two distribution paths. Never replace/remove another
+  # source just because it has the same marketplace name.
+  $result=Invoke-WidgetCodexReadOnly $Codex 'plugin marketplace list --json' 15000
+  if($result.exitCode-ne 0){throw 'Could not verify the registered marketplace source.'}
+  $catalog=$result.output|ConvertFrom-Json
+  foreach($item in @($catalog.marketplaces)){
+    if($item.name-ne 'gpt-longniang-local'){continue}
+    $existing=([string]$item.root).Replace('\\?\','').TrimEnd('\')
+    if($existing-ine [IO.Path]::GetFullPath($Root).TrimEnd('\')){
+      throw 'Another LongNiang marketplace is registered. Remove that plugin and marketplace before switching to this ZIP.'
+    }
+  }
 }

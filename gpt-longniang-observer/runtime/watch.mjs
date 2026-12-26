@@ -24,8 +24,7 @@ if(!lock)process.exit(0);
 const statusFile=path.join(config.dataDir,'status.json');
 const healthFile=path.join(config.dataDir,'worker-status.json');
 const handoffFile=handoffSupported?path.join(config.dataDir,'worker-handoff-'+lock.owner.token+'.flag'):null;
-let initialSnapshot=readJson(statusFile), failures=0;
-if(parentPid)startObserver(config.dataDir);
+let initialSnapshot=readJson(statusFile), failures=0, adoptedGuiPid=0;
 let status=null,requestToken=readRefreshRequest(path.join(config.dataDir,'refresh.flag')),lastActivity=Date.now(),heartbeat;
 const activeRequestIds=new Set();
 const initialStop=readRefreshRequest(path.join(config.dataDir,'stop.flag'));
@@ -51,6 +50,7 @@ process.on('exit',exit);
 process.on('SIGTERM',()=>process.exit(0));
 process.on('SIGINT',()=>process.exit(0));
 if(parentPid && !processAlive(parentPid))process.exit(0);
+if(parentPid)startObserver(config.dataDir);
 refresh=createRefreshQueue(async()=>{
   lastActivity=Date.now();
   const batch=readPendingRequests(config.dataDir);
@@ -101,7 +101,17 @@ heartbeat=setInterval(()=>{
   }
   // No background queries while Codex is not visible; a fresh query on return.
   const now=Date.now(),presence=readJson(path.join(config.dataDir,'presence.json'));
-  const active=presence?.visible && now-presence.at>=0 && now-presence.at<5000 && processAlive(presence.pid);
+  const fresh=Number.isFinite(presence?.at) && now-presence.at>=0 && now-presence.at<5000 && processAlive(presence.pid);
+  // A chat query can own the worker pipe before WPF starts. Only a live
+  // widget with a matching window record may enable local session scanning.
+  if(!parentPid && fresh && presence.pid!==adoptedGuiPid && Number.isSafeInteger(presence.widget) && presence.widget!==0){
+    const gui=readJson(path.join(config.dataDir,'runtime.json'));
+    if(gui?.pid===presence.pid && gui.widget===presence.widget){
+      if(!adoptedGuiPid)startObserver(config.dataDir);
+      adoptedGuiPid=presence.pid;
+    }
+  }
+  const active=fresh && presence.visible;
   if(active)lastActivity=now;
   const request=readRefreshRequest(path.join(config.dataDir,'refresh.flag'));
   const requested=request!==null && request!==requestToken;
@@ -110,7 +120,10 @@ heartbeat=setInterval(()=>{
   // The queue coalesces explicit refreshes into one follow-up during a read.
   if(requested)void refresh.request();
   else if(pending.some(request=>!activeRequestIds.has(request.id)) || (active && !refresh.busy && due(now,refresh.lastRefresh,status,failures)))void refresh.request();
-  if(!parentPid && !active && !refresh.busy && pending.length===0 && ipc.pendingCount===0 && now-lastActivity>=30000)process.exit(0);
+  // A minimized widget still owns its statistics. Once it closes, finish
+  // outstanding quota reads and release the pipe without a headless timeout.
+  const idle=adoptedGuiPid ? !fresh || presence.pid!==adoptedGuiPid : !active && now-lastActivity>=30000;
+  if(!parentPid && idle && !refresh.busy && pending.length===0 && ipc.pendingCount===0)process.exit(0);
   cleanRefreshResults(config.dataDir,now);
   try{health();}catch{}
 },1000);

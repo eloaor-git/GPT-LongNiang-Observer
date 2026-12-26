@@ -173,8 +173,8 @@ function Write-WidgetSupervisorJson([string]$File,$Value){
 }
 
 function Set-WidgetSupervisorPause {
-  param([Parameter(Mandatory=$true)][string]$AppDir,[long]$HostHandle=0,[int]$HostPid=0)
-  $info=Get-WidgetSupervisorInfo $AppDir
+  param([Parameter(Mandatory=$true)][string]$AppDir,[long]$HostHandle=0,[int]$HostPid=0,$Configuration=$null)
+  $info=Get-WidgetSupervisorInfo $AppDir $Configuration
   if($HostHandle-le 0){try{$presence=Get-Content -LiteralPath (Join-Path $info.DataDir 'presence.json') -Raw -Encoding UTF8|ConvertFrom-Json;$HostHandle=[long]$presence.host}catch{}}
   if($HostHandle-gt 0 -and $HostPid-le 0){
     if(!('GptWidgetSupervisorPauseNative' -as [type])){Add-Type -TypeDefinition @'

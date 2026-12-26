@@ -1,11 +1,12 @@
 <div align="center">
   <img src="gpt-longniang-observer/assets/white-main.png" width="128" alt="银结白龙">
   <h1>白龙观察窗</h1>
-  <p><strong>GPT-LongNiang-Observer</strong> · v1.8.0 · Windows 上的 Codex 桌面挂件</p>
+  <p><strong>GPT-LongNiang-Observer</strong> · v1.9.0 · Windows 上的 Codex 桌面挂件</p>
   <p>戳一下看剩余额度，打开详情看对话用量。拖到窗口边缘，她会自己贴好。</p>
   <p>
-    <a href="https://github.com/eloaor-git/GPT-LongNiang-Observer/archive/refs/heads/main.zip"><strong>下载 ZIP</strong></a>
-    &nbsp; · &nbsp; <a href="#安装">安装</a>
+    <a href="#交给-ai-安装"><strong>交给 AI 安装</strong></a>
+    &nbsp; · &nbsp; <a href="#codex-插件市场">Codex 插件市场</a>
+    &nbsp; · &nbsp; <a href="#zip-双击安装">ZIP 双击安装</a>
     &nbsp; · &nbsp; <a href="#动作与触发条件">动作与触发条件</a>
     &nbsp; · &nbsp; <a href="#低额度呆呆脸">低额度呆呆脸</a>
     &nbsp; · &nbsp; <a href="#连戳十下">连戳防御</a>
@@ -25,11 +26,53 @@
 
 ## 安装
 
-需要 Windows 桌面环境、Windows PowerShell 5.1、[Node.js 20 或更高版本](https://nodejs.org/) 和已登录的 Codex 桌面应用。Codex 命令行需支持本地插件市场和插件管理。无需运行 `npm install`，也无需在挂件里填写 API Key。
+**两种安装方式选一种就够了。** 两者都能查看额度、打开用量观察窗、换装和互动。第一次显示默认是「银结白龙」，点一下她就能看额度，平时不用发指令。
+
+| 选择 | 怎么启动 | 怎么管理 |
+| --- | --- | --- |
+| [Codex 插件市场](#codex-插件市场)（推荐） | 首次可以点插件的设置入口打开。信任会话启动钩子后，新建或恢复 Codex 会话时自动唤起 | 在 Codex 中更新、禁用或卸载。无需保留解压目录，不添加 Windows 登录启动项 |
+| [ZIP 双击安装](#zip-双击安装) | 登录 Windows 后在后台等待，打开 Codex 主窗口就能显示，无需先开对话 | 保留解压目录，用里面的双击脚本打开、更新或停用 |
+
+两种方式都需要 Windows 桌面、系统自带的 Windows PowerShell 5.1、[Node.js 20 或更高版本](https://nodejs.org/) 和已登录的 Codex 桌面应用。Codex 需支持插件市场和插件管理。使用 GitHub 市场源还需要 [Git](https://git-scm.com/downloads/win)。无需运行 `npm install`，也无需在挂件里填写 API Key。
+
+### 交给 AI 安装
+
+把下面这段发给能操作你电脑的 Codex 即可。
+
+> 帮我安装并打开白龙观察窗 https://github.com/eloaor-git/GPT-LongNiang-Observer 。按 README 的 Codex 插件市场方式安装，先检查依赖和已有安装。确认插件已启用、挂件已显示，遇到需要我审核的钩子请提醒我。
+
+### Codex 插件市场
+
+1. 在 Codex 插件目录中添加本项目的**自定义市场源** `https://github.com/eloaor-git/GPT-LongNiang-Observer.git`。如果当前客户端没有添加市场的入口，可让 AI 按下方说明添加。
+2. 切换到「白龙观察窗」市场，选择同名插件，点**安装**并启用。已由 AI 安装的用户可以直接进行下一步。
+3. 在 Codex 的钩子管理中审阅本插件的 [SessionStart 钩子](gpt-longniang-observer/hooks/hooks.json)。信任后新建或恢复一次会话，保持 Codex 主窗口可见。若当前会话想立即显示，可点插件的首次设置入口，或选「打开白龙观察窗」。
+
+[Codex 要求单独审核插件钩子](https://developers.openai.com/plugins/build/plugins)。这个钩子只负责在本机启动挂件。未信任时仍可手动打开或在聊天中查询额度。仅停在空白首页时，市场版可能尚未启动。
+
+<details>
+<summary>给安装助手和使用命令行的用户</summary>
+
+先检查 Windows、Node.js、Git 和 Codex 插件管理功能。用 `codex plugin marketplace list --json` 检查已有来源。市场名为 `gpt-longniang-local`，插件 ID 为 `gpt-longniang-observer@gpt-longniang-local`。同一来源已经安装时复用它。发现 ZIP 版或同名的其他来源时，先按下文的切换说明处理，避免覆盖原安装。
+
+首次从 GitHub 添加市场并安装时运行以下命令。每一步成功后再继续。
+
+```powershell
+codex plugin marketplace add https://github.com/eloaor-git/GPT-LongNiang-Observer.git --ref main --json
+codex plugin add gpt-longniang-observer@gpt-longniang-local --json
+codex plugin list --marketplace gpt-longniang-local --json
+```
+
+核对目标插件的 `installed` 和 `enabled` 均为 `true`。若用户要求立即打开，用第二步返回的 `installedPath` 定位 `runtime/open-widget.ps1`，将脚本的完整路径作为独立参数传给 `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File`，并在路径后加 `-Open`。脚本会等待窗口显示并报告结果。已经安装的用户也可用插件自带的 [打开挂件](gpt-longniang-observer/skills/open-widget/SKILL.md) 入口。钩子信任由用户在 Codex 中确认。
+
+市场版无需运行 `Install.ps1`，无需手改 `config.toml` 或向插件缓存里写入本机路径。若客户端尚未刷新插件目录，重启 Codex 后再检查。
+
+</details>
+
+### ZIP 双击安装
 
 1. [下载项目 ZIP](https://github.com/eloaor-git/GPT-LongNiang-Observer/archive/refs/heads/main.zip)，**完整解压**到一个准备长期保留、当前用户可写的独立文件夹。保留 `.agents` 与 `gpt-longniang-observer` 两个目录。
 2. 双击根目录的 **`安装白龙观察窗.cmd`**。安装器会检查环境、生成本机配置、向 Codex 注册本地插件，并为当前用户设置登录启动。
-3. 打开 Codex 主窗口，第一次启动默认显示「银结白龙」。新建聊天后，也可选用「白龙观察窗」的 `get_codex_usage` 工具查询额度。
+3. 打开 Codex 主窗口。ZIP 版由 Windows 负责启动，无需额外启用会话钩子。
 
 > 已经安装 GPT-Niang？请把本项目解压到另一个目录。两个版本使用独立的插件名、启动项和设置目录，可分别停用。若同时启动，两个挂件可能停在同一个角落，拖开即可。
 
@@ -43,7 +86,8 @@
 | 换装和互动 | 右键「更换形象」选择装扮。气泡展开后继续戳，连戳有不同的动作和回应 |
 | 定时换装 | 右键「随机换装与贴边」，选择 5、15、30 或 60 分钟。默认关闭，相邻两次会避开同一套 |
 | 调整位置 | 拖近窗口边缘后松手。右键可关闭吸附和角色动效，或在「显示与位置」切换窗口跟随与桌面模式 |
-| 重新打开 | 双击 `打开白龙观察窗.cmd`。若只想查当前套餐，运行 `检测套餐.cmd` |
+| 重新打开 | 市场版选插件的「打开白龙观察窗」。ZIP 版双击 `打开白龙观察窗.cmd` |
+| 在聊天里查询 | 选用「白龙观察窗」的 `get_codex_usage` 工具。ZIP 版也可以双击 `检测套餐.cmd` |
 
 ## 动作与触发条件
 
@@ -140,22 +184,25 @@ v1.8.0 起，呆呆脸跟随用量观察窗的红色预警线，默认生效。�
 - 挂件通过本机 Codex `app-server` 读取套餐和额度。发起额度查询不会创建新对话。手动在聊天里调用工具时，当前会话会收到套餐、额度窗口和重置时间等查询结果。
 - 观察窗读取 `CODEX_HOME`（默认 `%USERPROFILE%\.codex`）下的 `sessions`、`archived_sessions` 和 `session_index.jsonl`。统计模块在本机汇总计数，打开详情时读取会话标题。**分享截图前请检查会话标题**。
 - `%LOCALAPPDATA%\GPTLongNiangObserver\state` 保存偏好、账户指纹、额度快照和带会话标识片段的用量汇总等。挂件不会把聊天记录或统计数据上传到本项目仓库。开启「音乐律动」时，在本机分析播放音频。
-- 安装生成的 `installation.json` 和 `.mcp.json` 包含本机路径，Git 默认忽略这两个文件。反馈问题时请勿附上整个安装目录、状态目录、登录凭据或真实会话日志。
+- [插件配置](gpt-longniang-observer/.mcp.json) 使用相对路径。含本机路径的 `installation.json` 由程序在本地生成，市场版存放在 `%LOCALAPPDATA%\GPTLongNiangObserver\plugin` 下，ZIP 版存放在解压后的插件目录内。反馈问题时请勿附上整个安装目录、状态目录、登录凭据或真实会话日志。
 
 ## 更新、停用与排查
 
-本分支采用手动更新。右键「关于与更新」可打开项目主页。更新前先运行 **`停用白龙观察窗.cmd`**，再将新版完整解压到原项目目录并重新安装。使用 Git 的用户可在停用后执行 `git pull --ff-only`，再运行安装脚本。
+**市场版**　在 Codex 中刷新市场源并更新插件。也可让安装助手依次运行 `codex plugin marketplace upgrade gpt-longniang-local --json` 和上面的 `codex plugin add` 命令，核对版本后新开会话。版本变化后若提示钩子已修改，请重新审核。要停用或卸载，在插件管理中选择对应操作即可。关闭所有 Codex 主窗口约 20 秒后，市场版也会退出。
 
-停用会注销本分支的 Codex 插件、本地市场和登录启动项，保留偏好与程序文件。需要彻底移除时，确认停用成功，再移除本项目目录与 `%LOCALAPPDATA%\GPTLongNiangObserver`。后者可能含有自行导入的素材，请先备份需要的文件。
+**ZIP 版**　先双击 **`停用白龙观察窗.cmd`**，注销本项目的 Codex 插件、本地市场和登录启动项。要更新，将新版完整解压到原项目目录并重新安装。使用 Git 的用户可在停用后执行 `git pull --ff-only`，再运行安装脚本。
+
+**切换安装方式**　两种方式共用插件 ID 和本机偏好。从 ZIP 版切换到市场版，先运行原目录的停用脚本。从市场版切到 ZIP 版，先卸载插件并移除本项目的市场源。等待原挂件退出后再安装。彻底清除数据前，请先备份 `%LOCALAPPDATA%\GPTLongNiangObserver` 里的自定义素材，再删除该目录。
 
 <details>
 <summary>安装失败、看不到挂件，或者额度没有显示？</summary>
 
 - **找不到 Node.js**。安装后重新打开终端，运行 `node --version` 确认主版本至少为 20。
 - **找不到兼容的 Codex**。打开已更新的 Codex 桌面应用后重试。可通过 `CODEX_CLI_PATH` 指向支持 `plugin marketplace add`、`plugin add` 和 `plugin list --marketplace` 的 `codex.exe`。
-- **看不到挂件**。先打开 Codex 主窗口，双击 `打开白龙观察窗.cmd`。计划任务注册被拒绝时，安装器会尝试使用当前用户启动文件夹中的快捷方式。
-- **额度为空**。运行 `检测套餐.cmd`，确认当前登录方式提供订阅额度窗口。只有 API Key 或接口暂未返回窗口时，挂件无法显示剩余比例。
-- **需要单独检查安装条件**。在仓库根目录运行下方命令，仅执行环境预检，不注册插件。
+- **市场版看不到挂件**。将 Codex 主窗口切到前台，确认插件已启用。检查 SessionStart 钩子是否已信任，随后新开会话。若刚刚右键退出过挂件，可用「打开白龙观察窗」恢复。
+- **ZIP 版看不到挂件**。先打开 Codex 主窗口，双击 `打开白龙观察窗.cmd`。计划任务注册被拒绝时，安装器会尝试使用当前用户启动文件夹中的快捷方式。
+- **额度为空**。确认已使用 ChatGPT 账号登录 Codex，且当前套餐提供订阅额度窗口。只有 API Key 或接口暂未返回窗口时，挂件无法显示剩余比例。
+- **检查 ZIP 版安装条件**。在仓库根目录运行下方命令，仅执行环境预检，不注册插件。
 
 ```powershell
 powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\gpt-longniang-observer\Install.ps1 -CheckOnly

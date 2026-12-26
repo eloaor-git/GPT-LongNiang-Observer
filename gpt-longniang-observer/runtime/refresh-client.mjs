@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
 import {atomicJson} from './usage.mjs';
 import {healthyWorker,readJson,processAlive} from './worker-state.mjs';
 import {requestPipeRefresh} from './worker-ipc.mjs';
@@ -38,7 +39,7 @@ export const updatingSnapshot=()=>({ok:false,queryOk:false,retryable:true,errorC
 // All callers request the same single writer; even headless MCP/control queries
 // use watch.mjs instead of starting a separate account query.
 export async function requestRefresh(config,configPath,{timeoutMs=45000,startWorker=()=>{
-  const child=spawn(config.nodePath??process.execPath,[path.join(path.dirname(configPath),'runtime','watch.mjs'),configPath,'0'],{windowsHide:true,detached:true,stdio:'ignore'});
+  const child=spawn(process.execPath,[fileURLToPath(new URL('./watch.mjs',import.meta.url)),configPath,'0'],{windowsHide:true,detached:true,stdio:'ignore'});
   child.on('error',()=>{});child.unref();
 },pollMs=100,restartIntervalMs=5000}={}) {
   if(widgetUpdating(config.dataDir))return updatingSnapshot();

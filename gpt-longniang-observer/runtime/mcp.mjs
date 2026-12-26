@@ -1,11 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import os from 'node:os';
 import readline from 'node:readline';
-import {fileURLToPath} from 'node:url';
+import {pluginRuntime} from './plugin-runtime.mjs';
 import {freshness} from './usage.mjs';
 import {requestRefresh} from './refresh-client.mjs';
 import {pluginVersion} from './metadata.mjs';
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+// Release the plugin cache directory so Codex can update it on Windows.
+try{process.chdir(os.tmpdir());}catch{}
 const send=m=>process.stdout.write(JSON.stringify(m)+'\n');
 const tool={name:'get_codex_usage',description:'自动识别当前 ChatGPT 套餐，读取 Codex 实际返回的额度窗口（如 5 小时、每周、30 天），返回已用、剩余百分比与北京时间重置时间。只读，不创建聊天或调用模型。',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:true}};
 async function handle(m){
@@ -19,8 +19,7 @@ async function handle(m){
       case 'tools/list':result={tools:[tool]};break;
       case 'tools/call':{
         if(m.params?.name!==tool.name)throw new Error('Unknown tool');
-        const configPath=path.join(root,'installation.json');
-        const config=JSON.parse(fs.readFileSync(configPath,'utf8').replace(/^\uFEFF/,''));
+        const {config,configPath}=pluginRuntime();
         const r=await requestRefresh(config,configPath);
         const data={ok:r.ok,queryOk:r.queryOk,source:'Codex 官方订阅额度接口',plan:r.plan,planLabel:r.planLabel,planKnown:r.planKnown,planSource:r.planSource,authType:r.authType,errorCode:r.errorCode,observedAt:r.observedAt?new Date(r.observedAt).toISOString():null,error:r.error,windows:(r.windows??[]).map(w=>({...w,state:freshness(w,r.observedAt),resetBeijing:Number.isFinite(w.resetsAt) && w.resetsAt>0?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(w.resetsAt*1000)):null}))};
         if(r.accountVerified===false)data.accountVerified=false;

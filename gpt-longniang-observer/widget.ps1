@@ -1,7 +1,8 @@
-﻿param([switch]$CheckOnly,[switch]$Preview,[string]$AppDir=$PSScriptRoot)
+﻿param([switch]$CheckOnly,[switch]$Preview,[string]$AppDir=$PSScriptRoot,[string]$PluginConfig,[int]$OwnerPid)
 $ErrorActionPreference='Stop'
 $script:appDir=$AppDir
-$script:configPath=Join-Path $script:appDir 'installation.json'
+$script:configPath=if($PluginConfig){$PluginConfig}else{Join-Path $script:appDir 'installation.json'}
+$script:pluginOwner=if($OwnerPid){[Diagnostics.Process]::GetProcessById($OwnerPid)}
 if(!(Test-Path -LiteralPath $script:configPath)){throw 'Please run Install.ps1 first.'}
 $script:config=Get-Content -LiteralPath $script:configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:dataDir=$script:config.dataDir
@@ -708,8 +709,8 @@ function Animate-Press([bool]$down) {
 }
 function Request-Refresh {[IO.File]::WriteAllText((Join-Path $script:dataDir 'refresh.flag'),([DateTime]::UtcNow.ToString('o')+' '+[Guid]::NewGuid().ToString('N')))}
 function Exit-WidgetForSession {
-  if($script:followHost){Set-WidgetSupervisorPause -AppDir $script:appDir -HostHandle $script:hostHandle.ToInt64() -HostPid ([GptWidgetNative]::ProcessId($script:hostHandle))}
-  else{Write-WidgetSupervisorJson (Join-Path $script:dataDir 'supervisor-pause.json') @{desktop=$true;at=[DateTime]::UtcNow.ToString('o')}}
+  if($script:followHost){Set-WidgetSupervisorPause -AppDir $script:appDir -HostHandle $script:hostHandle.ToInt64() -HostPid ([GptWidgetNative]::ProcessId($script:hostHandle)) -Configuration $script:config}
+  else{Write-WidgetSupervisorJson (Join-Path $script:dataDir 'supervisor-pause.json') @{desktop=$true;ownerPid=$OwnerPid;at=[DateTime]::UtcNow.ToString('o')}}
   $script:window.Close()
 }
 function Set-MenuVisible([bool]$show){
@@ -869,7 +870,7 @@ if($Preview){
   $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($render))
   $stream=[IO.File]::Create((Join-Path $script:appDir 'preview.png'));try{$encoder.Save($stream)}finally{$stream.Dispose()};return
 }
-$mutexKey='Local\GPTLongNiangObserver_'+([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script:appDir))).Replace('/','_').Replace('+','-')
+$mutexKey='Local\GPTLongNiangObserver_'+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $script:mutex=[Threading.Mutex]::new($false,$mutexKey);$script:mutexOwned=$false
 try{$script:mutexOwned=$script:mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$script:mutexOwned=$true}
 if(!$script:mutexOwned){Request-Refresh;$script:mutex.Dispose();return}
@@ -1096,7 +1097,7 @@ function Stop-WidgetRuntime {
   try{if($script:mutexOwned){$script:mutex.ReleaseMutex();$script:mutexOwned=$false}}catch{};try{$script:mutex.Dispose()}catch{}
 }
 function Write-WidgetPresence([bool]$visible,[long]$now){
-Write-WidgetJson (Join-Path $script:dataDir 'presence.json') @{observer=@{version='1.8.0';defenseRevision=3;chain=$script:def.Hits;defending=[bool]$script:def.Until;frame=$script:obsFrame;skin=$script:obsSkin;motion=$script:motionState;below=[bool]$script:obsBelow;dockX=$script:obsDockX;dockY=$script:obsDockY;randomMinutes=$script:obsEvery;face=$script:obsFace;open=[bool]($script:obsWin -and $script:obsWin.IsVisible);period=$script:obsRange;updated=$script:obsStamp};visible=[bool]$visible;at=$now;host=$script:hostHandle.ToInt64();widget=$script:widgetHandle.ToInt64();pid=$PID;character=@{id=$script:characterId;name=$script:activeCharacter.name;galleryOpen=[bool]($script:characterGallery -and $script:characterGallery.IsVisible)};sound=(Get-WidgetAudioStatus);followHost=$script:followHost;follow=@{ready=$script:hostFollower.Ready;events=$script:hostFollower.MovementEvents;mode='native-immediate';animationPaddingDip=14};sizing=@{character=$script:scale;bubble=$script:bubbleScale;display=$script:displayScale;preview=[bool]$script:settingsSizePreview};autoQuotes=@{enabled=$script:autoQuoteEnabled;intervalSeconds=$script:autoQuoteIntervalSeconds;nextAt=$script:autoQuoteNextAt;displayCount=$script:autoQuoteDisplayCount};completion=(Get-CompletionNotificationStatus);recovery=@{checks=$script:occlusionRecovery.Checks;toggles=$script:occlusionRecovery.Toggles;pending=$script:occlusionRecovery.Pending;cloaked=$script:occlusionRecovery.OwnedCloak;failed=$script:occlusionRecovery.Failed;hresult=$script:occlusionRecovery.LastHresult};music=(Get-WidgetMusicStatus);scene=@{open=!$script:collapsed;mode=$script:bubbleMode;resetTimeMode=$script:resetTimeMode;startedAt=$script:sceneStartedAt;closesAt=$script:sceneDeadline;shortReset=$script:ui.ShortReset.Text;weekReset=$script:ui.WeekReset.Text}}
+Write-WidgetJson (Join-Path $script:dataDir 'presence.json') @{observer=@{version=$script:config.version;defenseRevision=3;chain=$script:def.Hits;defending=[bool]$script:def.Until;frame=$script:obsFrame;skin=$script:obsSkin;motion=$script:motionState;below=[bool]$script:obsBelow;dockX=$script:obsDockX;dockY=$script:obsDockY;randomMinutes=$script:obsEvery;face=$script:obsFace;open=[bool]($script:obsWin -and $script:obsWin.IsVisible);period=$script:obsRange;updated=$script:obsStamp};visible=[bool]$visible;at=$now;host=$script:hostHandle.ToInt64();widget=$script:widgetHandle.ToInt64();pid=$PID;character=@{id=$script:characterId;name=$script:activeCharacter.name;galleryOpen=[bool]($script:characterGallery -and $script:characterGallery.IsVisible)};sound=(Get-WidgetAudioStatus);followHost=$script:followHost;follow=@{ready=$script:hostFollower.Ready;events=$script:hostFollower.MovementEvents;mode='native-immediate';animationPaddingDip=14};sizing=@{character=$script:scale;bubble=$script:bubbleScale;display=$script:displayScale;preview=[bool]$script:settingsSizePreview};autoQuotes=@{enabled=$script:autoQuoteEnabled;intervalSeconds=$script:autoQuoteIntervalSeconds;nextAt=$script:autoQuoteNextAt;displayCount=$script:autoQuoteDisplayCount};completion=(Get-CompletionNotificationStatus);recovery=@{checks=$script:occlusionRecovery.Checks;toggles=$script:occlusionRecovery.Toggles;pending=$script:occlusionRecovery.Pending;cloaked=$script:occlusionRecovery.OwnedCloak;failed=$script:occlusionRecovery.Failed;hresult=$script:occlusionRecovery.LastHresult};music=(Get-WidgetMusicStatus);scene=@{open=!$script:collapsed;mode=$script:bubbleMode;resetTimeMode=$script:resetTimeMode;startedAt=$script:sceneStartedAt;closesAt=$script:sceneDeadline;shortReset=$script:ui.ShortReset.Text;weekReset=$script:ui.WeekReset.Text}}
 }
 function Tick-Widget {
   if($script:obsGlide){return}
@@ -1106,7 +1107,7 @@ function Tick-Widget {
   $now=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   if($script:def.Until -or $script:def.Hits){Sync-DragonTime $now}
   Tick-Scene $now
-  if($now-$script:lastPresence-ge 1000 -and (Test-Path -LiteralPath (Join-Path $script:dataDir 'stop.flag'))){$script:window.Close();return}
+  if($now-$script:lastPresence-ge 1000 -and (($script:pluginOwner -and $script:pluginOwner.HasExited) -or (Test-Path -LiteralPath (Join-Path $script:dataDir 'stop.flag')))){$script:window.Close();return}
   Ensure-QuotaWorker $now
   if($script:completionTemporary){
     if($script:occlusionRecovery){$script:occlusionRecovery.Configure([IntPtr]::Zero,$false)}

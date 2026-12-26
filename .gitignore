@@ -29,6 +29,7 @@ Thumbs.db
 
 # User-specific Codex registration and local widget data
 **/.mcp.json
+!/gpt-longniang-observer/.mcp.json
 **/state/
 **/update-agent/
 **/auth.json

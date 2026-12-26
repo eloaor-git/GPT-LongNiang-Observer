@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/runtime/open-widget.ps1\"",
+            "timeout": 8,
+            "statusMessage": "正在唤醒白龙观察窗"
+          }
+        ]
+      }
+    ]
+  }
+}
