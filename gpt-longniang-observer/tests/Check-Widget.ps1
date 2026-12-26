@@ -190,9 +190,10 @@ try {
     $null = [Windows.Markup.XamlReader]::Parse($script:limitXaml)
     $outfits = @(Get-WidgetCharacters $script:appDir $script:dataDir | Where-Object { $_.id -like 'white-*' })
     $layoutIds = @($script:obsLayouts.PSObject.Properties.Name)
-    if ($outfits.Count -ne 11 -or $layoutIds.Count -ne 11 -or $outfits.id -notcontains 'white-main' -or
+    if ($outfits.Count -ne 12 -or $layoutIds.Count -ne 12 -or
+        $outfits.id -notcontains 'white-main' -or $outfits.id -notcontains 'white-tassel' -or
         (Compare-Object $layoutIds $outfits.id)) {
-        throw 'The built-in wardrobe and atlas layout IDs must contain the same 11 outfits.'
+        throw 'The built-in wardrobe and atlas layout IDs must contain the same 12 outfits.'
     }
     # Only the animation visibility gate is synthetic. All transforms target the
     # real Image element, which remains detached from the desktop.
@@ -231,6 +232,25 @@ try {
                 $bonus++
             }
         }
+        if ($id -eq 'white-tassel') {
+            Set-ObserverMotion 'idle'
+            if (!$script:spring.LoopTilt.HasAnimatedProperties) { throw 'Missing tassel idle head tilt.' }
+            $bag = [Collections.ArrayList]::new()
+            $null = $bag.Add(1)
+            $script:obsPools["$id.think"] = $bag
+            $before = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            Set-ObserverFace 'eat'
+            $after = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            Set-ObserverMotion 'eat'
+            if ($script:obsFrame -ne 1 -or !$script:spring.LoopTilt.HasAnimatedProperties -or
+                !$script:spring.LoopScale.HasAnimatedProperties -or $script:spring.LoopDrift.HasAnimatedProperties -or
+                $script:obsThinkUntil -lt ($before + 1850L) -or $script:obsThinkUntil -gt ($after + 1850L)) {
+                throw 'Expected a short tassel yawn in slot 1 with an 1850 ms deadline.'
+            }
+            Stop-SpriteBlend
+            # Expire the yawn without sleeping so the next draw can select tea.
+            $script:obsThinkUntil = 0L
+        }
         # Force the tea draw, then simulate the second and third clicks.
         $bag = [Collections.ArrayList]::new()
         $null = $bag.Add(-5)
@@ -259,10 +279,10 @@ try {
         $defenseFrames += 2
     }
     Set-ObserverMotion 'off'
-    if ($atlasFrames -ne 56 -or $actions -ne 33 -or $bonus -ne 3 -or $defenseFrames -ne 22) {
+    if ($atlasFrames -ne 62 -or $actions -ne 36 -or $bonus -ne 3 -or $defenseFrames -ne 24) {
         throw 'Incomplete sprite coverage.'
     }
-    Write-Output "WPF OK: 2 hidden windows, 11 outfits, $atlasFrames atlas frames, $actions action poses, $bonus bonus frames, $defenseFrames defense frames, tap/retort/retreat/release timing."
+    Write-Output "WPF OK: 2 hidden windows, 12 outfits, $atlasFrames atlas frames, $actions action poses, $bonus bonus frames, $defenseFrames defense frames, tassel idle/yawn, tap/retort/retreat/release timing."
 } finally {
     if ($script:obsPokeTimer) { $script:obsPokeTimer.Stop() }
     if ($script:spring.Cleanup) { $script:spring.Cleanup.Stop() }

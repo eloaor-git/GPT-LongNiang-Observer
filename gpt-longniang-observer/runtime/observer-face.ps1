@@ -64,6 +64,9 @@ function Set-ObserverFace([string]$Name){
       $choices=if($script:obsLayouts.$id.Count -eq 4){@(0,1,-5)}else{@(0,1,2,-5)};if($id-eq 'white-main'){$choices+=-2}
       $script:obsThinkFrame=Get-ObserverDraw ($id+'.think') $choices
       $script:obsThinkUntil=$ms+(Get-Random -Minimum 18000 -Maximum 30001)
+      # A yawn is a short beat. Let her settle into the cheek-resting
+      # pose after it instead of holding her mouth open for half a minute.
+      if($id -eq 'white-tassel' -and $script:obsThinkFrame -eq 1){$script:obsThinkUntil=$ms+1850}
       $script:obsSeenTurn=$script:obsBusyStart
     }
     $slot=$script:obsThinkFrame

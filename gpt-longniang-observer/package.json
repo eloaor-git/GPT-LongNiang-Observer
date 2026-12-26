@@ -1,6 +1,6 @@
 {
   "name": "gpt-longniang-observer",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "白龙观察窗 · Codex 订阅额度、会话 Token 与每日趋势，支持换装和贴边。",

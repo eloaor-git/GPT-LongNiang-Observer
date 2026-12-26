@@ -255,6 +255,25 @@ function Set-ObserverMotion([string]$State){
   $angle=[Windows.Media.RotateTransform]::AngleProperty
   $sx=[Windows.Media.ScaleTransform]::ScaleXProperty
   $sy=[Windows.Media.ScaleTransform]::ScaleYProperty
+  # This costume rests her cheek on her sleeve. Keep the idle / thought
+  # arc slow without changing the timing of taps, defense, or release.
+  if($script:characterId -eq 'white-tassel' -and $pose -in 'idle','eat','tea'){
+    if($pose -eq 'tea'){
+      Start-ObserverTrack $mix.LoopDrift $dy 4550 @(@(0,0),@(.29,(-2.7*$unit)),@(.44,(-2.4*$unit)),@(.65,0),@(1,0)) $true $delay
+      Start-ObserverTrack $mix.LoopTilt $angle 4550 @(@(0,0),@(.28,-1.9),@(.46,-1.6),@(.71,.4),@(1,0)) $true $delay
+      Start-ObserverTrack $mix.LoopScale $sy 4550 @(@(0,1),@(.2,1.008),@(.6,.986),@(1,1)) $true $delay
+    }elseif($pose -eq 'eat' -and $script:obsFrame -eq 1){
+      Start-ObserverTrack $mix.LoopScale $sy 1560 @(@(0,1),@(.34,1.026),@(.62,1.02),@(.87,.985),@(1,1)) $false $delay
+      Start-ObserverTrack $mix.LoopTilt $angle 1560 @(@(0,0),@(.36,-2.3),@(.6,-2.1),@(.85,.4),@(1,0)) $false $delay
+    }else{
+      $breath=if($pose -eq 'idle'){5650}else{4800}
+      Start-ObserverTrack $mix.LoopDrift $dy $breath @(@(0,0),@(.39,(-1.45*$unit)),@(.86,0),@(1,0)) $true $delay
+      Start-ObserverTrack $mix.LoopTilt $angle $breath @(@(0,0),@(.48,-.96),@(.87,.12),@(1,0)) $true $delay
+      Start-ObserverTrack $mix.LoopScale $sy $breath @(@(0,1),@(.36,1.008),@(.85,.997),@(1,1)) $true $delay
+      Start-ObserverTrack $mix.LoopScale $sx $breath @(@(0,1),@(.36,.996),@(.85,1.002),@(1,1)) $true $delay
+    }
+    return
+  }
   switch($pose){
     'idle'{
       Start-ObserverTrack $mix.LoopDrift $dy 3800 @(@(0,0),@(.46,(-2.0*$unit)),@(1,0)) $true $delay

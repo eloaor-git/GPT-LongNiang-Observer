@@ -1,7 +1,7 @@
 <div align="center">
   <img src="gpt-longniang-observer/assets/white-main.png" width="128" alt="银结白龙">
   <h1>白龙观察窗</h1>
-  <p><strong>GPT-LongNiang-Observer</strong> · v1.6.0 · Windows 上的 Codex 桌面挂件</p>
+  <p><strong>GPT-LongNiang-Observer</strong> · v1.7.0 · Windows 上的 Codex 桌面挂件</p>
   <p>戳一下看剩余额度，打开详情看对话用量。拖到窗口边缘，她会自己贴好。</p>
   <p>
     <a href="https://github.com/eloaor-git/GPT-LongNiang-Observer/archive/refs/heads/main.zip"><strong>下载 ZIP</strong></a>
@@ -19,7 +19,7 @@
 </p>
 <p align="center"><sub>界面示例使用模拟数据。实际额度窗口、重置时间和套餐以 Codex 返回的读数为准。</sub></p>
 
-**白龙观察窗** 基于 [T7moris/GPT-Niang v1.3.6](https://github.com/T7moris/GPT-Niang/releases/tag/v1.3.6) Windows 版开发。这个分支加入了会话用量详情、每日 Token 图表、额度分摊估算、11 套白龙装扮和贴边动效。项目独立安装，无需预装原版或第三方主题。
+**白龙观察窗** 基于 [T7moris/GPT-Niang v1.3.6](https://github.com/T7moris/GPT-Niang/releases/tag/v1.3.6) Windows 版开发。这个分支加入了会话用量详情、每日 Token 图表、额度分摊估算、12 套白龙装扮和贴边动效。项目独立安装，无需预装原版或第三方主题。
 
 ## 安装
 
@@ -45,6 +45,12 @@
 
 ### 白龙衣橱
 
+**v1.7.0 新装 · 雾紫流苏**　右键角色，打开「更换形象」，选择「12 雾紫流苏」。宽松的淡紫色卫衣从一侧肩头滑落，银结流苏垂在耳边。她会托着腮慢慢呼吸，想事情时偶尔打个哈欠。
+
+<p align="center">
+  <img src="docs/tassel.png" width="86%" alt="雾紫流苏的托腮、打哈欠、犯困和喝茶四种姿势">
+</p>
+
 <p align="center">
   <img src="gpt-longniang-observer/assets/white-main.png" width="14%" alt="银结白龙">
   <img src="gpt-longniang-observer/assets/white-cloud.png" width="14%" alt="云朵披肩">
@@ -59,8 +65,9 @@
   <img src="gpt-longniang-observer/assets/white-lilac.png" width="14%" alt="紫芋卫衣">
   <img src="gpt-longniang-observer/assets/white-crescent.png" width="14%" alt="弦月黑衫">
   <img src="gpt-longniang-observer/assets/white-magpie.png" width="14%" alt="双鹊衔心">
-  <img src="gpt-longniang-observer/assets/white-holly.png" width="14%" alt="冬青铃铛"><br>
-  <sub>初雪饺子 · 紫芋卫衣 · 弦月黑衫 · 双鹊衔心 · 冬青铃铛</sub>
+  <img src="gpt-longniang-observer/assets/white-holly.png" width="14%" alt="冬青铃铛">
+  <img src="gpt-longniang-observer/assets/white-tassel.png" width="14%" alt="雾紫流苏"><br>
+  <sub>初雪饺子 · 紫芋卫衣 · 弦月黑衫 · 双鹊衔心 · 冬青铃铛 · 雾紫流苏</sub>
 </p>
 
 每套装扮都有自己的表情和台词。思考时会偶尔喝茶，连戳两下会护住脑袋，第三下会举起星星。原版龙娘也保留在形象列表里。
@@ -79,6 +86,7 @@
 | 初雪饺子 | 等雪化了再摸。 | 这雪是绣的。 |
 | 月泉祭司 | 隔着纱也看得见你。 | 真遗憾。 |
 | 冬青铃铛 | 听见铃声了？ | 送客。 |
+| 雾紫流苏 | 袖子里很安静。 | 因为你在外面。 |
 
 两次点击间隔要小于 **830 毫秒**。拖动、打开菜单或点击其他控件会中断连击。她说完就会缩回去，收起气泡也会让她立刻躲好。防御时仍可查看额度，继续戳只会让她多躲一会儿。
 

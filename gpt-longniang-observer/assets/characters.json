@@ -60,6 +60,11 @@
       "id": "white-holly",
       "name": "11 冬青铃铛",
       "file": "white-holly.png"
+    },
+    {
+      "id": "white-tassel",
+      "name": "12 雾紫流苏",
+      "file": "white-tassel.png"
     }
   ]
 }

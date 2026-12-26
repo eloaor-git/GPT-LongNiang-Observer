@@ -1,12 +1,12 @@
 {
   "name": "gpt-longniang-observer",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "白龙观察窗 · Codex 订阅额度、会话 Token 与每日趋势，支持换装和贴边。",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "白龙观察窗",
     "shortDescription": "查看 Codex 额度和会话用量的白龙桌面挂件。",
-    "longDescription": "Windows 桌面挂件。戳一下查看订阅额度，打开详情查看会话 Token、额度分摊估算和每日记录。11 套白龙装扮各有专属台词，连续戳十下会进入防御。基于 T7moris/GPT-Niang 开发。",
+    "longDescription": "Windows 桌面挂件。戳一下查看订阅额度，打开详情查看会话 Token、额度分摊估算和每日记录。12 套白龙装扮各有专属台词，连续戳十下会进入防御。基于 T7moris/GPT-Niang 开发。",
     "developerName": "eloaor-git",
     "category": "Productivity",
     "capabilities": [
