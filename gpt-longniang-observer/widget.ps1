@@ -313,7 +313,20 @@ try{$null=Set-WidgetCharacter $script:characterId -NoSave}
 catch{$script:characterLoadNotice='上次使用的图片无法读取，已恢复龙娘1。';$null=Set-WidgetCharacter 'gpt-dragon' -NoSave}
 function Get-WidgetPlacementFrame {
   if($script:followHost){return [GptWidgetNative]::Frame($script:hostHandle)}
-  $point=if($null-ne $script:desktopLeft -and $null-ne $script:desktopTop){[Drawing.Point]::new([int]($script:desktopLeft+80*$script:displayScale),[int]($script:desktopTop+300*$script:displayScale))}else{[Drawing.Point]::new(0,0)}
+  $point=[Drawing.Point]::new(0,0)
+  if($null-ne $script:desktopLeft -and $null-ne $script:desktopTop){
+    $dpi=Get-WidgetPlacementDpi
+    if($script:displayScale-gt 0){
+      $bounds=Get-WidgetCharacterPixelBounds $dpi
+      $cx=($bounds[0]+$bounds[2])/2;$cy=($bounds[1]+$bounds[3])/2
+    }else{
+      # Before WPF measures the first layout, use the resting design pose.
+      $layout=Get-WidgetLayoutScale;$half=104*$script:scale
+      $cx=if($script:side-eq 'left'){(14*$layout+$half)*$dpi}else{(364*$layout-$half)*$dpi}
+      $cy=(414*$layout-$half)*$dpi
+    }
+    $point=[Drawing.Point]::new([int]($script:desktopLeft+$cx),[int]($script:desktopTop+$cy))
+  }
   return [Windows.Forms.Screen]::FromPoint($point).WorkingArea
 }
 function Get-WidgetPlacementDpi {
@@ -484,7 +497,8 @@ function Get-WidgetVisibleFrame {
   $width=$script:designWidth*$script:displayScale*$dpi;$height=$script:anchorHeight*$script:displayScale*$dpi
   $x=if($script:anchor-eq 'right'){$frame.Right-$width-$script:offsetRight*$dpi}else{$frame.Left+$script:offsetLeft*$dpi}
   $y=$frame.Bottom-$height-$script:offsetBottom*$dpi
-  $bounds=[GptWidgetHostFollower]::VisibleBoundsAt($frame.Left,$frame.Top,$frame.Right,$frame.Bottom,[int]($x+$width/2),[int]($y+$height/2))
+  $b=Get-WidgetCharacterPixelBounds $dpi
+  $bounds=[GptWidgetHostFollower]::VisibleBoundsAt($frame.Left,$frame.Top,$frame.Right,$frame.Bottom,[int]($x+($b[0]+$b[2])/2),[int]($y+($b[1]+$b[3])/2))
   $frame.Left=$bounds[0];$frame.Top=$bounds[1];$frame.Right=$bounds[2];$frame.Bottom=$bounds[3]
   return $frame
 }
@@ -973,7 +987,7 @@ $pressMove={param($sender,$event)
   $null=Set-WidgetPixelSize $dpi
   $w=[int]($script:designWidth*$script:displayScale*$dpi);$h=[int]($script:designHeight*$script:displayScale*$dpi)
   $x=[int]($script:drag.left+$dx)
-  $y=Limit-WidgetVerticalPosition $frame $dpi ($script:drag.top+$dy)
+  $y=[int]($script:drag.top+$dy)
   $nextSide=if($cursor.X-lt ($frame.Left+$frame.Right)/2){'left'}else{'right'}
   if($nextSide-ne $script:side){
     $before=$null
@@ -986,7 +1000,11 @@ $pressMove={param($sender,$event)
       $x+=$shift;$script:drag.left+=$shift
     }
   }
+  if(!$script:followHost){
+    $frame=Get-ObserverDropArea $frame (Get-WidgetCharacterPixelBounds $dpi) $x $y
+  }
   $x=Limit-WidgetHorizontalPosition $frame $dpi $x
+  $y=Limit-WidgetVerticalPosition $frame $dpi $y
   if($script:obsSnap){
     $dragPos=Get-ObserverDragPosition $frame $dpi $x $y
     $x=$dragPos[0];$y=$dragPos[1]
@@ -1014,7 +1032,7 @@ $pressUp={param($sender,$event)
   if(!$moved){
     try{Invoke-DragonClick}catch{Write-ObserverError $_}
   }
-  else{Touch-Dragon (Get-DragonNow) -BreakChain;try{Lock-ObserverDrop}catch{Write-ObserverError $_}}
+  else{Touch-Dragon (Get-DragonNow) -BreakChain;try{Lock-ObserverDrop ([Windows.Forms.Cursor]::Position)}catch{Write-ObserverError $_}}
   if(!$script:obsGlide){Save-Settings;$script:hostEventTimer.Start()}
   $event.Handled=$true
 }
@@ -1159,10 +1177,7 @@ function Tick-Widget {
       if(!(Test-WidgetMusicActive)){
         $area=$frame
         if($script:followHost){
-          $view=[GptWidgetHostFollower]::VisibleBoundsAt($frame.Left,$frame.Top,$frame.Right,$frame.Bottom,[int]($x+$w/2),[int]($y+$h/2))
-          if($view[2]-$view[0]-ge 100*$dpi -and $view[3]-$view[1]-ge 100*$dpi){
-            $area=@{Left=$view[0];Top=$view[1];Right=$view[2];Bottom=$view[3]}
-          }
+          $area=Get-ObserverDropArea $frame (Get-WidgetCharacterPixelBounds $dpi) $x $y
         }
         $pose=Set-ObserverPose $area $dpi $x $y
         $x=$pose.x;$y=$pose.y;$desiredY=$y

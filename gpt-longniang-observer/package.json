@@ -1,12 +1,12 @@
 {
   "name": "gpt-longniang-observer",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "private": true,
   "type": "module",
   "description": "白龙观察窗 · Codex 订阅额度、会话 Token 与每日趋势，支持换装和贴边。",
   "scripts": {
     "test": "node tests/run.mjs",
-    "test:windows": "powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests/Check-Widget.ps1"
+    "test:windows": "powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests/Check-Widget.ps1 && powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests/Check-DualScreen.ps1"
   },
   "engines": {
     "node": ">=20"

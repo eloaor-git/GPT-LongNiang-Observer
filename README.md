@@ -1,7 +1,7 @@
 <div align="center">
   <img src="gpt-longniang-observer/assets/white-main.png" width="128" alt="银结白龙">
   <h1>白龙观察窗</h1>
-  <p><strong>GPT-LongNiang-Observer</strong> · v1.9.0 · Windows 上的 Codex 桌面挂件</p>
+  <p><strong>GPT-LongNiang-Observer</strong> · v1.9.1 · Windows 上的 Codex 桌面挂件</p>
   <p>戳一下看剩余额度，打开详情看对话用量。拖到窗口边缘，她会自己贴好。</p>
   <p>
     <a href="#交给-ai-安装"><strong>交给 AI 安装</strong></a>
@@ -23,6 +23,10 @@
 <p align="center"><sub>界面示例使用模拟数据。实际额度窗口、重置时间和套餐以 Codex 返回的读数为准。</sub></p>
 
 **白龙观察窗** 基于 [T7moris/GPT-Niang v1.3.6](https://github.com/T7moris/GPT-Niang/releases/tag/v1.3.6) Windows 版开发。这个分支加入了会话用量详情、每日 Token 图表、额度分摊估算、12 套白龙装扮和贴边动效。项目独立安装，无需预装原版或第三方主题。
+
+## 更新日志
+
+- 2027-01-02 · v1.9.1　修复双屏拖动时角色在接缝回跳或被切掉的问题。窗口跟随模式可沿着跨屏的 Codex 窗口移动，桌面模式按松开鼠标时所在的屏幕落位。窗口外缘和桌面外缘仍可吸附。
 
 ## 安装
 

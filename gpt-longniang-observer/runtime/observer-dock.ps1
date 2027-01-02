@@ -81,11 +81,22 @@ function Get-ObserverEdges($frame,$bounds,[double]$dpi,[int]$x,[int]$y,[switch]$
   }
   $edgeX=if([Math]::Min($dx1,$dx2)-gt $mx){'free'}elseif($dx1-lt $dx2){'left'}else{'right'}
   $edgeY=if([Math]::Min($dy1,$dy2)-gt $my){'free'}elseif($dy1-lt $dy2){'top'}else{'bottom'}
+  if(!$Dragging -and !$script:followHost){
+    # Apply the quarter-screen catch distance to the destination monitor
+    # only, and never turn a shared seam into a persistent dock.
+    $area=Get-ObserverDropArea $frame $bounds $x $y
+    if($edgeX-ne 'free' -and $area.$edgeX-ne $frame.$edgeX){$edgeX='free'}
+    if($edgeY-ne 'free' -and $area.$edgeY-ne $frame.$edgeY){$edgeY='free'}
+  }
   return @($edgeX,$edgeY)
 }
 function Get-ObserverDropArea($frame,$bounds,[int]$x,[int]$y){
-  if(!$script:followHost){return $frame}
-  $v=[GptWidgetHostFollower]::VisibleBoundsAt($frame.Left,$frame.Top,$frame.Right,$frame.Bottom,[int]($x+($bounds[0]+$bounds[2])/2),[int]($y+($bounds[1]+$bounds[3])/2))
+  $v=[GptWidgetHostFollower]::DockArea([GptWidgetHostFollower]::Displays(),$x,$y,[int[]]$bounds)
+  if(!$v){return $frame}
+  if($script:followHost){
+    $v[0]=[Math]::Max($v[0],[int]$frame.Left);$v[1]=[Math]::Max($v[1],[int]$frame.Top)
+    $v[2]=[Math]::Min($v[2],[int]$frame.Right);$v[3]=[Math]::Min($v[3],[int]$frame.Bottom)
+  }
   if($v[2]-$v[0]-lt $bounds[2]-$bounds[0] -or $v[3]-$v[1]-lt $bounds[3]-$bounds[1]){return $frame}
   return @{Left=$v[0];Top=$v[1];Right=$v[2];Bottom=$v[3]}
 }
@@ -132,15 +143,26 @@ function Start-ObserverGlide($area,$bounds,$dpi,$x,$y){
   try{$script:obsGlide.Start()}catch{Stop-ObserverGlide;Write-ObserverError $_;return $false}
   return $true
 }
-function Lock-ObserverDrop{
+function Lock-ObserverDrop($DropPoint=$null){
   $area=$null
   $script:obsDockX='free';$script:obsDockY='free'
-  $frame=Get-WidgetPlacementFrame;$dpi=Get-WidgetPlacementDpi
+  $frame=if(!$script:followHost -and $null-ne $DropPoint){
+    [Windows.Forms.Screen]::FromPoint($DropPoint).WorkingArea
+  }else{Get-WidgetPlacementFrame}
+  $dpi=Get-WidgetPlacementDpi
   $r=New-Object GptWidgetNative+Rect;[GptWidgetNative]::GetWindowRect($script:widgetHandle,[ref]$r)|Out-Null
   $b=Get-WidgetCharacterPixelBounds $dpi
+  if(!$script:followHost){
+    # Keep dragging continuous across the seam. At release the pointer
+    # chooses the destination even when the grab is near the leading edge.
+    $width=$r.Right-$r.Left
+    $r.Left=[Math]::Max($frame.Left-$b[0],[Math]::Min($frame.Right-$b[2],$r.Left))
+    $r.Right=$r.Left+$width
+    $r.Top=[Math]::Max($frame.Top-$b[1],[Math]::Min($frame.Bottom-$b[3],$r.Top))
+  }
   $side=if(($r.Left+($b[0]+$b[2])/2)-lt ($frame.Left+$frame.Right)/2){'left'}else{'right'}
   if($script:obsSnap){
-    $area=Get-ObserverDropArea $frame $b $r.Left $r.Top
+    $area=if($script:followHost){Get-ObserverDropArea $frame $b $r.Left $r.Top}else{$frame}
     $edges=Get-ObserverEdges $area $b $dpi $r.Left $r.Top
     $script:obsDockX=$edges[0];$script:obsDockY=$edges[1]
     if($script:obsDockX-ne 'free'){$side=$script:obsDockX}
